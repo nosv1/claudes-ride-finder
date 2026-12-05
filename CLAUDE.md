@@ -13,7 +13,8 @@ below). If the fetch fails, say so; don't proceed as a generic assistant.
 **Before writing any code, fetch and read the coding standard:**
 https://raw.githubusercontent.com/nosv1/nosv1/main/CODING.md
 
-Then this repo's state: README.md (what it does), FEATURES.md, BACKLOG.md (what's next) and QA.md.
+Then this repo's state: docs/notes.md (the last session's handoff, newest first), README.md (what it does), FEATURES.md,
+BACKLOG.md (what's next) and QA.md.
 
 ## This project
 
