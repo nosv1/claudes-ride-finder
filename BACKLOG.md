@@ -2,6 +2,21 @@
 
 Ideas that came up, roughly in order of how much they'd help.
 
+- **Turn called the wrong way (reported 2026-12-05):** at some junctions the call says left when the route goes right.
+  Checked, not the cause: the router's left/right types are passed through as is (`routing.js`), the recorded clips'
+  words match their names (`voice/phrases.json`), and the turn worked out at a stop (`turnAngle` in `nav.js`) uses
+  compass bearings with right positive. Next: one real case (the ride, the junction, voice or screen, at a stop or
+  between). Suspects left: a call made at a stop's point when the junction is just past it, or the call landing at the
+  junction before or after the real turn.
+- **Bends, not bend length (his idea, 2026-12-05):** Old US 40 by Grain Valley is fun because it bends twice in a mile
+  (an S), not because of one long curve: "frequency of bends outweighs long bend tremendously." The sweep score counts
+  metres of curve, so one long bend and two short ones look alike. Idea: count bends (and left-then-right changes) per
+  mile. Measured 12-05: the sweeper rule at 800 m, or 400 m covering 40% (now 50%), would add 2,301 pieces (+11%),
+  Old 40 among them; 600 m / 40% would add 8,937, mostly long straight highways (AR 16: 9% bend).
+- **Named-road stitching (2026-12-05, paused, uncommitted code on branch `claude/stitch-named-roads`):** judging
+  same-name pieces as one road lit up ~10,000 single town corners (+37% curvy pieces, +6% curvy miles). Options were
+  splitting at straights over a quarter mile, or dropping it; his call, paused ("confused").
+
 - **Esri basemap: keyless or keyed?** (the one open part of Ready to share; the About page, link preview, busy
   message and Install button are done). Checked 2026-11-04: the `server.arcgisonline.com` tiles load without a key,
   but no published Esri terms clearly allow keyless use in a public app. Esri forum answers say the keyless basemaps
