@@ -18,12 +18,12 @@ LAT0, LON0 = 38.5, -93.0
 KX, KY = 111320 * math.cos(math.radians(LAT0)), 110540
 
 
-def to_latlon(xy):
+def to_latlon(xy: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """Local metres (x east, y north) around a fixed point -> (lat, lon)."""
     return [(LAT0 + y / KY, LON0 + x / KX) for x, y in xy]
 
 
-def line(x0, y0, x1, y1, step=5):
+def line(x0: float, y0: float, x1: float, y1: float, step: float = 5) -> list[tuple[float, float]]:
     n = max(1, int(math.hypot(x1 - x0, y1 - y0) / step))
     return [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1)]
 
@@ -111,6 +111,59 @@ class TestRamps(unittest.TestCase):
     def test_joined_past_a_road_that_only_forks_off(self):
         # US 63 at MO 763 (Columbia): MO 763 starts where the ramp carries on.
         self.assertEqual(self.joined(crossing={11: 1}), [1])
+
+
+class TestNamedRoads(unittest.TestCase):
+    """A road OSM splits into short pieces is judged as one (Old US 40 by Grain Valley is in 0.8 and 1 mile pieces)."""
+
+    def test_name_key_drops_the_direction_and_spells_out_abbreviations(self) -> None:
+        self.assertEqual(bt.name_key({"name": "East Old US Hwy 40"}), bt.name_key({"name": "Old US Highway 40"}))
+        self.assertEqual(bt.name_key({"name": "N. Main St."}), "main street")
+        self.assertEqual(bt.name_key({"name": "East"}), "east", "a one-word name is the name, not a direction")
+        self.assertEqual(bt.name_key({"ref": "MO J;MO K"}), "mo j")
+        self.assertIsNone(bt.name_key({}))
+
+    def test_groups_join_end_to_end_either_way_round_but_not_at_forks(self) -> None:
+        groups = sorted(sorted(g) for g in bt.road_groups([(1, 2), (3, 2), (3, 4), (4, 5), (4, 6)]))
+        self.assertEqual(groups, [[0, 1, 2], [3], [4]], "three pieces meet at node 4: a fork, left apart")
+
+    def pieces(self, name: str = "Old Highway 40", limit: int | None = None) -> bt.Roads:
+        """Three pieces of one road end to end, each with 40% of the curve score it needs on its own. With a posted
+        limit they're kept (as speed-only roads) before finish_named(); without, they wait in Piece.later."""
+        h = bt.Roads(defaultdict(list), set(), defaultdict(int), {}, {}, set())
+        score = bt.MIN_SCORE * 0.4
+        for k in range(3):
+            coords = to_latlon(line(0, 300 * k, 0, 300 * (k + 1), step=100))
+            nodes = [*range(10 * k, 10 * k + len(coords) - 1), 10 * (k + 1)]
+            tags = {"highway": "tertiary", "name": name}
+            spec = ("tertiary", tags, limit, coords, (300, 0, 50, 0), nodes)
+            row = h.keep_road(k, spec) if limit else None
+            later = None if row else ("tertiary", tags, None, coords, (300, score, 50, 0), nodes)
+            key = bt.name_key(tags)
+            if key is None:
+                raise ValueError("a named road has a key")
+            h.named[key].append(bt.Piece(k, (nodes[0], nodes[-1]), score, 0, row, later))
+        return h
+
+    def test_pieces_under_the_cut_count_as_one_curvy_road(self) -> None:
+        h = self.pieces()
+        self.assertEqual(h.finish_named(), 3)
+        rows = [r for rows in h.tiles.values() for r in rows]
+        self.assertEqual(sorted(r[0] for r in rows), [0, 1, 2])
+        self.assertTrue(all(bt.is_curvy_row(r) for r in rows))
+        self.assertEqual(h.named, {}, "emptied for the next file")
+
+    def test_a_kept_piece_gets_its_score_back(self) -> None:
+        h = self.pieces(limit=45)
+        self.assertFalse(any(bt.is_curvy_row(r) for rows in h.tiles.values() for r in rows))
+        h.finish_named()
+        self.assertTrue(all(bt.is_curvy_row(r) for rows in h.tiles.values() for r in rows))
+
+    def test_one_piece_alone_is_still_judged_alone(self) -> None:
+        h = bt.Roads(defaultdict(list), set(), defaultdict(int), {}, {}, set())
+        h.named["lone road"].append(bt.Piece(1, (1, 2), bt.MIN_SCORE - 1, 0, None, ("tertiary", {}, None, [], (0, 0, 0, 0), [])))
+        self.assertEqual(h.finish_named(), 0)
+        self.assertEqual(dict(h.tiles), {})
 
 
 class TestHighwaySweeps(unittest.TestCase):

@@ -21,6 +21,7 @@ import urllib.request
 from collections import OrderedDict, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from typing import Any, NamedTuple
 
 import numpy as np
 import osmium
@@ -305,7 +306,67 @@ def hills_and_blind(coords, elev, straight=False):
     return hill, blind
 
 
-def is_curvy_row(row):
+# Named roads: OSM splits a road into pieces at bridges, limit changes and junctions, often well under a mile, and a
+# piece is judged on its own. Pieces with the same name that meet end to end are judged together (Roads.finish_named).
+NAME_DIRECTIONS = {"north", "south", "east", "west", "n", "s", "e", "w", "ne", "nw", "se", "sw"}
+NAME_WORDS = {"hwy": "highway", "rd": "road", "st": "street", "ave": "avenue", "av": "avenue", "dr": "drive",
+              "ln": "lane", "blvd": "boulevard", "pkwy": "parkway", "rte": "route", "cir": "circle"}
+
+
+class Piece(NamedTuple):
+    """One OSM piece of a named back road, for judging it with the rest of its road."""
+    wid: int
+    ends: tuple[int, int]   # first and last node ids
+    score: float            # its own curve score and sweep, before the MIN_SCORE / MIN_SWEEP cut
+    sweep: float
+    row: list[Any] | None   # its row when it's kept anyway (a posted limit, or long enough to measure for hills)
+    later: tuple[Any, ...] | None  # otherwise what add_row needs, if the road as a whole turns out curvy
+
+
+def name_key(tags: dict[str, str]) -> str | None:
+    """What pieces of one road share: the name with a leading direction dropped and street words spelled out
+    ("East Old US Hwy 40" and "Old US Highway 40" are one road), else the first route number. None if neither."""
+    if not isinstance(tags, dict):
+        raise TypeError("tags must be a dict")
+    words = [NAME_WORDS.get(w, w) for w in tags.get("name", "").lower().replace(".", "").split()]
+    if len(words) > 1 and words[0] in NAME_DIRECTIONS:
+        words = words[1:]
+    if words:
+        return " ".join(words)
+    ref = tags.get("ref", "").split(";")[0].strip().lower()
+    return ref or None
+
+
+def road_groups(ends: list[tuple[int, int]]) -> list[list[int]]:
+    """Pieces of one name (by index) joined where exactly two of them meet, end to end, either way round. Where three
+    or more meet (a fork, or a divided stretch splitting) they're left apart, as are pieces that only cross."""
+    if any(len(e) != 2 for e in ends):
+        raise ValueError("each piece needs a first and last node")
+    at: defaultdict[int, list[int]] = defaultdict(list)
+    for i, (a, b) in enumerate(ends):
+        at[a].append(i)
+        if b != a:
+            at[b].append(i)
+    parent = list(range(len(ends)))
+
+    def root(i: int) -> int:
+        for _ in range(len(ends)):  # a path is never longer than the number of pieces
+            if parent[i] == i:
+                return i
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        raise ValueError("road_groups: a cycle in the join table")
+
+    for pieces in at.values():
+        if len(pieces) == 2:
+            parent[root(pieces[0])] = root(pieces[1])
+    groups: defaultdict[int, list[int]] = defaultdict(list)
+    for i in range(len(ends)):
+        groups[root(i)].append(i)
+    return list(groups.values())
+
+
+def is_curvy_row(row: list[Any]) -> bool:
     return bool(row[7] or row[9])
 
 
@@ -412,20 +473,23 @@ class RampNodes(osmium.SimpleHandler):
 
 
 class Roads(osmium.SimpleHandler):
-    def __init__(self, tiles, seen, residential, fuel, places, ramp_nodes, region="", lights=None):
+    def __init__(self, tiles: defaultdict[str, list[list[Any]]], seen: set[int], residential: defaultdict[Any, int],  # noqa: PLR0913, PLR0917 (the build's shared tables)
+                 fuel: dict[Any, Any], places: dict[int, list[Any]], ramp_nodes: set[int], region: str = "",
+                 lights: list[tuple[float, float]] | None = None) -> None:
         super().__init__()
         self.lights = lights if lights is not None else []  # every traffic light, for the stoplights on a route
         self.region = region  # "missouri", "texas"...: speed defaults differ by state
         self.tiles, self.seen, self.residential, self.fuel, self.places = tiles, seen, residential, fuel, places
-        self.lanes = {}
-        self.ramp_ways = {}   # id -> (first node, last node, coords, tags, mph)
+        self.lanes: dict[int, int] = {}
+        self.ramp_ways: dict[int, tuple[Any, ...]] = {}   # id -> (first node, last node, coords, tags, mph)
         self.ramp_nodes = ramp_nodes
-        self.signals = set()  # ramp nodes with a traffic light or stop sign
+        self.signals: set[int] = set()  # ramp nodes with a traffic light or stop sign
         # Ramp nodes another (non-ramp) road passes through or crosses: ways through the node count
         # 2, ways ending there 1. A road only starting there (1) is a fork the ramp carries on past.
-        self.crossing = defaultdict(int)
+        self.crossing: defaultdict[int, int] = defaultdict(int)
         self.count = 0
-        self.unposted = {}    # id -> (midpoint, node ids) of kept roads with no limit, for count_junctions()
+        self.unposted: dict[int, tuple[tuple[float, float], array[int]]] = {}    # id -> (midpoint, node ids) of kept roads with no limit, for count_junctions()
+        self.named: defaultdict[str, list[Piece]] = defaultdict(list)  # name_key -> its pieces, until finish_named()
 
     def node(self, n):
         if n.tags.get("highway") in ("traffic_signals", "stop") and n.id in self.ramp_nodes:
@@ -484,11 +548,57 @@ class Roads(osmium.SimpleHandler):
         is_curvy = hw in CURVY_TYPES and score >= MIN_SCORE
         is_sweeper = hw in CURVY_TYPES and sweep >= MIN_SWEEP
         # Unposted straight roads are kept for now in case they're roller coasters; main() drops the flat ones.
-        if not is_curvy and not is_sweeper and mph is None and not (hw in ROLLER_TYPES and length >= ROLLER_MIN_M):
-            return
+        keep = is_curvy or is_sweeper or mph is not None or (hw in ROLLER_TYPES and length >= ROLLER_MIN_M)
+        node_ids = array("q", (n.ref for n in w.nodes))
+        row = self.keep_road(w.id, (hw, tags, mph, coords, (length, score if is_curvy else 0, curvy,
+                                                            sweep if is_sweeper else 0), node_ids)) if keep else None
+        key = name_key(tags) if hw in CURVY_TYPES else None
+        if key:
+            # Every piece, straight ones too: they link the curvy ones. Coordinates only for one that may come back.
+            later = None if keep or not (score or sweep) else (hw, tags, mph, coords, (length, score, curvy, sweep), node_ids)
+            self.named[key].append(Piece(w.id, (node_ids[0], node_ids[-1]), score, sweep, row, later))
+
+    def keep_road(self, wid: int, spec: tuple[Any, ...]) -> list[Any]:
+        """Add a back road's row, noted for count_junctions() when it has no posted limit. spec: (highway, tags, mph,
+        coords, (length, score, curvy, sweep), node ids)."""
+        hw, tags, mph, coords, scores, refs = spec
+        if len(coords) < 2 or len(refs) != len(coords):
+            raise ValueError(f"way {wid}: coordinates and nodes don't match")
         if mph is None:
-            self.unposted[w.id] = (coords[len(coords) // 2], array("q", (n.ref for n in w.nodes)))
-        self.add_row(w.id, hw, tags, mph, coords, (length, score if is_curvy else 0, curvy, sweep if is_sweeper else 0))
+            self.unposted[wid] = (coords[len(coords) // 2], refs)
+        row: list[Any] = self.add_row(wid, hw, tags, mph, coords, scores)
+        return row
+
+    def finish_named(self) -> int:
+        """Judge each named road as a whole: where its pieces together have MIN_SCORE of curves or MIN_SWEEP of sweep,
+        every piece keeps its own, under the cut or not, and one dropped for that comes back. How many pieces gained."""
+        gained = 0
+        for pieces in self.named.values():
+            for group in road_groups([p.ends for p in pieces]):
+                if len(group) < 2:
+                    continue
+                curvy = sum(pieces[i].score for i in group) >= MIN_SCORE
+                sweeper = sum(pieces[i].sweep for i in group) >= MIN_SWEEP
+                if curvy or sweeper:
+                    gained += sum(self.restore(pieces[i], curvy=curvy, sweeper=sweeper) for i in group)
+        self.named = defaultdict(list)
+        return gained
+
+    def restore(self, p: Piece, *, curvy: bool, sweeper: bool) -> bool:
+        """A piece of a road that's curvy (or a sweeper) as a whole gets its own score (or sweep) back. True if it
+        gained one it didn't have on its own."""
+        if p.row is None and p.later is None:
+            return False  # a straight piece with nothing to give back
+        score, sweep = round(p.score) if curvy else 0, round(p.sweep) if sweeper else 0
+        if p.row is not None:
+            gained = bool(score > p.row[7] or sweep > p.row[9])
+            p.row[7], p.row[9] = max(p.row[7], score), max(p.row[9], sweep)
+            return gained
+        if not (score or sweep) or p.later is None:
+            return False
+        hw, tags, mph, coords, (length, _, curvy_m, _), refs = p.later
+        self.keep_road(p.wid, (hw, tags, mph, coords, (length, score, curvy_m, sweep), refs))
+        return True
 
     def add_row(self, wid, hw, tags, mph, coords, scores, name=None, ref=None):
         length, score, curvy, sweep = scores
@@ -497,14 +607,16 @@ class Roads(osmium.SimpleHandler):
         key = f"{math.floor(mid[1] / TILE_SIZE)}_{math.floor(mid[0] / TILE_SIZE)}"
         # The estimated limit (index 5) is filled in by main() once every file has been read;
         # the midpoint on the end is only needed until then.
-        self.tiles[key].append([
+        row = [
             wid, hw, tags.get("name", "") if name is None else name, tags.get("ref", "") if ref is None else ref,
             mph, None, surface_of(tags), round(score), round(curvy), round(sweep), round(length), encode(coords), mid, self.region,
-        ])
+        ]
+        self.tiles[key].append(row)
         lanes = re.match(r"\d+", tags.get("lanes", ""))
         if lanes:
             self.lanes[wid] = int(lanes.group())
         self.count += 1
+        return row
 
     def finish_ramps(self):
         """Join ramp pieces end to end (where nothing merges or splits) and score each whole ramp.
@@ -972,6 +1084,7 @@ def main(args):
         h = Roads(tiles, seen, residential, fuel, places, ramps.nodes, region, lights)
         h.apply_file(path, locations=True, idx="flex_mem")
         h.finish_ramps()
+        print(f"  {h.finish_named():,} pieces curvy as part of their whole road", flush=True)
         lanes.update(h.lanes)
         junctions.update(count_junctions(path, h.unposted, residential))
         print(f"  kept {h.count:,} roads", flush=True)

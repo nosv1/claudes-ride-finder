@@ -48,6 +48,13 @@ committed as `tiles/`. The app needs no OSM server at runtime.
 - Resample every 25 m, take the circumradius of each triple, and weight it by radius:
   <30 m ×2, <60 m ×1.6, <100 m ×1.3, <175 m ×1. Score = Σ weight × 25 m. Curvy metres = Σ 25 m where weight > 0.
 - A way counts as curvy if its score is ≥ 250. That filters out roads with only a corner or two.
+- **Judged as a whole road (12-05):** OSM splits roads at bridges, limit changes and junctions, often into pieces under
+  a mile. Pieces of a back road with the same name (a leading East/West dropped, Hwy/Rd/St... spelled out; the route
+  number when unnamed) that meet end to end are judged together: if all of them have ≥ 250 of score (or ≥ 300 m of
+  sweep), every piece keeps its own score (or sweep), under the cut alone or not. Where three pieces of one name meet
+  (a fork) they're left apart. `name_key`, `road_groups` and `Roads.finish_named` in build_tiles.py. The app still
+  classes each piece by its own score per metre and sweep (`curveClass`, `isSweeper`), so a long, gentle piece stays
+  off the map. Hills (roller coasters) are still judged per piece.
 
 **Sweepers**
 - Resample every 100 m; that spacing ignores the GPS wobble in mapped straight roads. Count radii of 150–600 m.

@@ -3,14 +3,14 @@
   "build_tiles.py": {
    "assignment": 1,
    "call-arg": 1,
-   "misc": 7,
-   "no-untyped-call": 102,
-   "no-untyped-def": 64,
+   "misc": 2,
+   "no-untyped-call": 96,
+   "no-untyped-def": 62,
    "var-annotated": 12
   },
   "tests/test_build.py": {
-   "no-untyped-call": 210,
-   "no-untyped-def": 59,
+   "no-untyped-call": 165,
+   "no-untyped-def": 57,
    "var-annotated": 2
   },
   "tools/add_breaks.py": {
@@ -53,10 +53,10 @@
  },
  "ruff": {
   "build_tiles.py": {
-   "ANN001": 106,
-   "ANN201": 48,
+   "ANN001": 97,
+   "ANN201": 47,
    "ANN202": 10,
-   "ANN204": 6,
+   "ANN204": 5,
    "B905": 5,
    "BLE001": 1,
    "C901": 3,
@@ -64,9 +64,9 @@
    "E731": 2,
    "I001": 1,
    "PLR0912": 2,
-   "PLR0913": 2,
+   "PLR0913": 1,
    "PLR0915": 2,
-   "PLR0917": 2,
+   "PLR0917": 1,
    "PLW2901": 1,
    "RUF003": 1,
    "RUF005": 1,
@@ -77,9 +77,9 @@
    "TRY300": 1
   },
   "tests/test_build.py": {
-   "ANN001": 38,
+   "ANN001": 32,
    "ANN002": 1,
-   "ANN201": 52,
+   "ANN201": 50,
    "ANN204": 1,
    "ANN205": 6,
    "ARG005": 9,
