@@ -43,8 +43,9 @@ export const limitOf = r => r.myMph ?? r.mph;
 export const isRoller = r => r.cls < 0 && !r.oneway && !r.loop && ROLLER.types.has(r.hw) && r.length >= ROLLER.minM
   && r.hill != null && r.hill >= ROLLER.minHill;
 
-// Sweepers: a good run of wide curves, or a short road that's mostly curve.
-export const isSweeper = r => r.sweep >= 800 || (r.sweep >= 400 && r.sweep / r.length >= 0.5);
+// Sweepers: a good run of wide curves, or a short road that bends for 40% of it or more (Old US 40 by Grain Valley:
+// 700 m on 1.7 km; 50% left it out, 12-05).
+export const isSweeper = r => r.sweep >= 800 || (r.sweep >= 400 && r.sweep / r.length >= 0.4);
 
 // Highway sweeps: rows build_tiles.py made from 65+ mph highways (plain highway pieces have no sweep).
 export const isHighwaySweep = r => HIGHWAY_TYPES.has(r.hw) && r.sweep > 0;

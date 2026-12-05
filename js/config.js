@@ -16,13 +16,13 @@ export const API_URL = (() => { try { return localStorage.getItem('rf2-api'); } 
 export const GOOGLE_CLIENT_ID = '103650653312-3hk8lc1uut14bd6n69tghgcgs740a3ip.apps.googleusercontent.com';
 
 // The version this copy of the app is; version.json on the site is the latest. tools/bump_version.mjs sets both.
-export const APP_VERSION = '2026.12.05.1';
+export const APP_VERSION = '2026.12.05.2';
 
 // Curve classes, indexed by a road's `cls`: 0 sweeper, 1–4 tight-curve bins.
 // `about` is the plain-words rule shown in the map key.
 export const CURVE_CLASSES = [
   { label: 'Sweepers', min: null, color: '#22d3ee', width: 3,
-    about: 'Fast, wide bends (about 500–2,000 ft radius) for half a mile or more, or most of a short road. Made for speed.' },
+    about: 'Fast, wide bends (about 500–2,000 ft radius) for half a mile or more, or much of a short road. Made for speed.' },
   { label: 'Some curves', min: 0.15, color: '#e6d52a', width: 3, about: 'Corners on about a tenth of the road, straights between them.' },
   { label: 'Curvy', min: 0.35, color: '#f59f1b', width: 3.5, about: 'Corners on a quarter to a third of the road.' },
   { label: 'Very curvy', min: 0.6, color: '#f2542d', width: 4, about: 'Corners on about half the road.' },

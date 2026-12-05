@@ -71,6 +71,9 @@ test('curve classes, sweepers and the Best rides filter', () => {
   assert.equal(twisty.cls, 4);
   assert.equal(sweeper.cls, 0);
   assert.equal(row({ sweep: 500, length: 2000 }).cls, -1, 'too little sweep for its length');
+  // Old US 40 by Grain Valley (way 209792430): 700 m of sweep on 1.7 km, 42%. The rule was 50% until 12-05.
+  assert.equal(row({ sweep: 700, length: 1681 }).cls, 0, 'a short road that bends for 40% of it is a sweeper');
+  assert.equal(row({ sweep: 700, length: 1800 }).cls, -1, 'under 40%');
   assert.ok(visible(twisty, FILTERS) && visible(sweeper, FILTERS));
   assert.ok(!visible(slow, FILTERS), 'under the speed floor');
   assert.ok(visible(slow, { ...FILTERS, mode: 'curvy' }), 'Curvy mode ignores speed');

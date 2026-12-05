@@ -83,6 +83,7 @@ For each of 1 h, 1½ h, 3 h and 6 h, from Lee's Summit and from somewhere rural:
 - The status line keeps moving while it works; a 6 h run finishes in under about 3 minutes.
 - Tapping a card loads it; "Ride this loop →" (blue) opens the ride with the stops in order.
 - Each card's tags read true to the loop (Sweepers on a sweeper loop, not Roller coasters on every card).
+- Old US 40 by Grain Valley (the bends by Grain Valley MX) shows as a sweeper (cyan); the 40% sweeper rule, 12-05.
 - While it works the button says Stop and stops it; changing a filter chip stops it too and says why.
 
 ## One way

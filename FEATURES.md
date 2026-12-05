@@ -51,7 +51,8 @@ committed as `tiles/`. The app needs no OSM server at runtime.
 
 **Sweepers**
 - Resample every 100 m; that spacing ignores the GPS wobble in mapped straight roads. Count radii of 150–600 m.
-- Stored if ≥ 300 m. The app shows a road as a sweeper if it has ≥ 800 m of sweeps, or ≥ 400 m covering ≥ 50% of the road.
+- Stored if ≥ 300 m. The app shows a road as a sweeper if it has ≥ 800 m of sweeps, or ≥ 400 m covering ≥ 40% of the road (50% until 12-05: it left out Old US 40 by Grain Valley, 700 m of sweep on a
+  1.7 km piece; 40% added 2,301 pieces, +11%. Lowering the 800 m too added long, mostly straight highways).
 - Looser rules flooded farm country.
 - Regression case: MO-150 east of Lee's Summit (way 18518688) must be a sweeper with an estimated 55 mph.
 
