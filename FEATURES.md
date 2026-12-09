@@ -774,7 +774,10 @@ colored road), Add a stop here, Street View here.
   (while off) aims 3 km further on. No signal: the banner says how far the ride is and points to it.
 - **Turns**: the router's maneuvers, minus "continue"/"becomes"/arrivals at stops; leaving a stop counts as a turn when
   the road turns there (25 m either side, 35°+; 150°+ is a U-turn). Banner: arrow, distance, road (and "then …" when
-  the next is within 400 m). **Voice** (on by default, the setting kept): a heads-up about 35 s ahead (at least
+  the next is within 400 m). **Exits** show their sign (12-09, the rider: "I need to know if it's toward the east or
+  west"): the exit number, the road with the way it heads, and where it goes, "Exit 79 · I 435 North toward Topeka"
+  (Valhalla's `sign`, kept as `{ num, branch, toward }` on the maneuver; a road's own name has no direction). The
+  natural voice says it too: "onto Interstate 435 North, toward Topeka." **Voice** (on by default, the setting kept): a heads-up about 35 s ahead (at least
   700 m: "In half a mile, turn right onto Missouri D") and the call about 9 s ahead (at least 120 m), each once, plus
   "Blind crest ahead", off/back/rejoined, and the arrival. Spoken in the tap that starts it (iPhones need that).
 - **The voice** (`js/voice.js`): **recorded clips** by default, because on iPhone an audio file plays over music in

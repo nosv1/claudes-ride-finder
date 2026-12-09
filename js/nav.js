@@ -175,9 +175,13 @@ export function turnClips(turn) {
   return a === 'roundabout' && turn.exit >= 1 && turn.exit <= 4 ? [a, `exit${turn.exit}`] : [a];
 }
 // The road a turn goes onto, for the recorded voice to say after the turn ("onto Missouri 150"): none for a U-turn or a
-// ferry.
+// ferry. Off an exit, the road the sign says, with the way it heads, and the first place it's toward ("onto Interstate
+// 435 North, toward Topeka").
 export function turnName(turn) {
-  return [12, 13, 28].includes(turn.type) ? null : (turn.names || [])[0] || null;
+  if ([12, 13, 28].includes(turn.type)) return null;
+  const s = turn.sign || {}, road = (s.branch || '').split(' / ')[0] || (turn.names || [])[0] || null;
+  const toward = (s.toward || '').split(' / ')[0];
+  return road && toward ? `${road}, toward ${toward}` : road;
 }
 export function distanceClip(m) {
   const mi = m / 1609.34;

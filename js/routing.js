@@ -4,6 +4,18 @@ import { decodePolyline } from './geo.js';
 import { check } from './check.js';
 import { countUse } from './usage.js';
 
+// An exit's sign, from Valhalla's maneuver: { sign: { num, branch, toward } }, or nothing without one. num: the exit
+// number ("79"); branch: the roads it goes to, with the way they head ("I 435 North / US 50 West"); toward: the places
+// on the sign ("Topeka"). Up to two of each; any of them may be ''.
+/** @param {unknown} list */
+const signText = list => (Array.isArray(list) ? list : []).map(e => e && typeof e.text === 'string' ? e.text : '').filter(Boolean).slice(0, 2).join(' / ');
+/** @param {any} s @returns {{ sign?: { num: string, branch: string, toward: string } }} */
+export function signOf(s) {
+  if (!s || typeof s !== 'object') return {};
+  const sign = { num: signText(s.exit_number_elements), branch: signText(s.exit_branch_elements), toward: signText(s.exit_toward_elements) };
+  return sign.num || sign.branch || sign.toward ? { sign } : {};
+}
+
 // A busy server can answer with an HTML error page, so the status counts even when the body isn't JSON.
 async function fetchJson(url, ms) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
@@ -73,6 +85,7 @@ async function valhalla(url, pts, useHighways, uTurns) {
           // What Ride mode says: a heads-up a way off, and the call as the turn comes up.
           alert: m.verbal_transition_alert_instruction || '', pre: m.verbal_pre_transition_instruction || '',
           exit: m.roundabout_exit_count || 0,  // which exit off a roundabout
+          ...signOf(m.sign),
         });
       }
       result.path.push(...decodePolyline(leg.shape));

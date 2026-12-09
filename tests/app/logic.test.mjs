@@ -13,7 +13,7 @@ import { normWords, matchesAll, localResults } from '../../js/search.js';
 import { bikeFor, rangeOf, leftIn, upgradeBikes, octaneOf } from '../../js/bikes.js';
 import { timesAlong, weatherPoints, atPassing, rideWeather, sky, lightAt } from '../../js/weather.js';
 import { flight, turn, nextTurn, gradeAt, roadHeight, turnOnto, turnArrow } from '../../js/fly.js';
-import { fetchRoute, routerTrouble, resetRouters, routeRefs } from '../../js/routing.js';
+import { fetchRoute, routerTrouble, resetRouters, routeRefs, signOf } from '../../js/routing.js';
 
 const TILES = new URL('../../tiles/', import.meta.url);
 const haveTiles = existsSync(new URL('index.js', TILES));
@@ -915,7 +915,7 @@ test('the app says the same version as version.json (tools/bump_version.mjs sets
 });
 
 // ---------- Ride mode (nav.js) and road tags (tags.js) ----------
-import { Track, Guide, rejoinTarget, turnsOf, callout, spoken, shown, turnClips, distanceClip } from '../../js/nav.js';
+import { Track, Guide, rejoinTarget, turnsOf, callout, spoken, shown, turnClips, distanceClip, turnName } from '../../js/nav.js';
 import { setTags, setSpeed, speedFixes, tagOf, weightOf, avoidedIds, restoreTags, allTags, thin, tagsForMap } from '../../js/tags.js';
 import { sayable } from '../../js/voice.js';
 
@@ -1175,4 +1175,24 @@ test('the service worker asks for the app’s code under a fresh address (past t
     assert.equal(a.url, `https://example.test/rf/${path}`, `${path}: the CDN's copy is fine`);
     assert.equal(a.cache, 'no-cache');
   }
+});
+
+test('an exit says which way it heads and where it goes: the sign’s road, direction, toward, and number', () => {
+  // As Valhalla sent them (12-09, Lee's Summit to Overland Park).
+  const fromI470 = signOf({ exit_branch_elements: [{ text: 'US 50 West', consecutive_count: 1 }, { text: 'I 470 West' }], exit_toward_elements: [{ text: 'Wichita' }] });
+  assert.deepEqual(fromI470, { sign: { num: '', branch: 'US 50 West / I 470 West', toward: 'Wichita' } });
+  const metcalf = signOf({ exit_number_elements: [{ text: '79' }], exit_branch_elements: [{ text: 'Metcalf Avenue', consecutive_count: 1 }] });
+  assert.deepEqual(signOf(undefined), {});
+  assert.deepEqual(signOf({ exit_toward_elements: [] }), {}, 'an empty sign is no sign');
+  // The banner: the sign's road with its direction, not the road's bare name, and where it goes.
+  assert.equal(turnOnto({ type: 20, names: ['US 50'], text: 'Take the US 50 West exit toward Wichita.', ...fromI470 }), 'US 50 West / I 470 West toward Wichita');
+  assert.equal(turnOnto({ type: 20, names: [], text: 'Take exit 79 onto Metcalf Avenue.', ...metcalf }), 'Exit 79 · Metcalf Avenue');
+  assert.equal(turnOnto({ type: 20, names: [], text: 'Take the exit toward Topeka.', sign: { num: '', branch: '', toward: 'Topeka' } }), 'Take the exit toward Topeka.',
+    'nothing but a place: the router\'s words say it');
+  // The recorded voice: "onto U.S. 50 West, toward Wichita."
+  assert.equal(turnName({ type: 20, names: ['US 50'], ...fromI470 }), 'US 50 West, toward Wichita');
+  assert.equal(turnName({ type: 20, names: [], ...metcalf }), 'Metcalf Avenue');
+  assert.equal(turnName({ type: 10, names: ['MO 150'] }), 'MO 150', 'a plain turn: the road');
+  assert.equal(turnName({ type: 12, names: ['MO 150'], ...fromI470 }), null, 'a U-turn says no road');
+  assert.equal(sayable(turnName({ type: 20, names: [], sign: { num: '', branch: 'I 435 North', toward: 'Topeka' } })), 'Interstate 435 North, toward Topeka');
 });

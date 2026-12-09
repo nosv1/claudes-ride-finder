@@ -80,10 +80,13 @@ export function roadHeight(heights, stepM, grade) {
 }
 
 // The road a turn goes onto: its route numbers and name ("MO 350 / Blue Parkway"), else the
-// router's words.
+// router's words. An exit says what its sign says: the number, the road with the way it heads (the sign's, as the
+// road's own name has no "North"), and where it's toward ("Exit 79 · I 435 North toward Topeka").
 export function turnOnto(t) {
-  const names = [...new Set(t.names || [])].slice(0, 2);
-  return names.length ? names.join(' / ') : t.text;
+  const names = [...new Set(t.names || [])].slice(0, 2), s = t.sign || {};
+  const head = [s.num ? `Exit ${s.num}` : '', s.branch || names.join(' / ')].filter(Boolean).join(' · ');
+  if (!head) return t.text;
+  return s.toward ? `${head} toward ${s.toward}` : head;
 }
 
 // An arrow for a Valhalla maneuver type.
