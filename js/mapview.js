@@ -232,7 +232,7 @@ export class MapView {
           // Gas on the ride: a pump pin standing on the station (the planned stops bigger), never hidden by labels.
           { id: 'route-fuel', type: 'symbol', source: 'routeFuel', layout: {
             'icon-image': ['match', ['get', 'status'], 2, 'pump-2', 1, 'pump-1', -1, 'pump--1', 'pump-0'],
-            'icon-size': ['case', ['get', 'pick'], 1, 0.72], 'icon-anchor': 'bottom',
+            'icon-size': ['case', ['get', 'pick'], 1.5, 1.2], 'icon-anchor': 'bottom',
             'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'pick'], 1, 0] } },
         ],
       },

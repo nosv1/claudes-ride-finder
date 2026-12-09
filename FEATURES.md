@@ -834,7 +834,7 @@ colored road), Add a stop here, Street View here.
   ahead. No new voice lines (the recorded voices have none for it): the turns there are called like any others. With
   no range set (no bike), the gas line still shows the next station ("⛽ Gas in 4 mi") and the sheet.
 - **On the map**, the stations on the ride are pump pins in their color (green 90+, light green likely, grey unknown,
-  red none), 36 px for the planned stops and 26 px for the rest, never hidden by labels (`route-fuel`, a symbol layer;
+  red none), about 47 px tall for the planned stops and 38 px for the rest (twice a stoplight), never hidden by labels (`route-fuel`, a symbol layer;
   they were 5–8 px dots).
 - **The tank** (a line in the bar): "⛽ ~95 mi in tank · gas in 4 mi", counted down from what's left at the start in
   the ride's bike. **Your bikes** are typed in on the account page (`bikes.js`; kept in settings): a name, the tank in
