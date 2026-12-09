@@ -479,6 +479,9 @@ body.riding .stop-marker { display: none; }
   background: none; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ride-gas.warn { color: var(--warn); font-weight: 700; white-space: normal; }
 .ride-tag.wide { width: 100%; margin-bottom: 10px; }
+/* Gas ahead: big enough to hit with a glove, the station's name and how far, then the tank. */
+.ride-gas-list { margin-bottom: 8px; }
+.ride-gas-go { font-size: 16px; text-align: left; padding: 0 14px; }
 .ride-trip-row { display: flex; gap: 8px; margin-bottom: 6px; }
 .ride-trip { flex: 1; min-width: 0; font-size: 20px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--raise); }
 .bike-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); }

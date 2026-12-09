@@ -2,6 +2,7 @@
 // get back on (ahead of you, never back to a stop you skipped), and what to say about each turn. It follows the ride's
 // line, not its stops, so there's nothing to remove as you go. Pure: no DOM, no map library.
 import { NAV } from './config.js';
+import { check } from './check.js';
 import { bearing, cumulative, relAngle } from './geo.js';
 
 const RAD = Math.PI / 180, M_PER_DEG = 111195;
@@ -209,15 +210,16 @@ export function callout(turn, inM, speed) {
 
 // Riding a route: the ride itself (main), and while you're off it, the way back on (a detour from
 // reroute(p, heading, target) → route or null, asked for as you go). fix() returns what just happened, if anything:
-// 'back' (on the ride again), 'skipped' (back on it further along), 'off', 'done'. onDetour() runs when a way back
-// arrives.
+// 'back' (on the ride again), 'skipped' (back on it further along), 'off', 'done', 'there' (a side trip's end: goTo).
+// onDetour() runs when a way back arrives, onSide() when a side trip's way there does.
 export class Guide {
-  constructor(route, { reroute, onDetour = () => {}, now = () => Date.now() }) {
+  constructor(route, { reroute, onDetour = () => {}, onSide = () => {}, now = () => Date.now() }) {
     this.route = route;
     this.main = new Track(route.path);
     this.turns = turnsOf(route);
     this.reroute = reroute;
     this.onDetour = onDetour;
+    this.onSide = onSide;  // a side trip's way there arrived
     this.now = now;
     this.detour = null;   // { route, track, turns, target }
     this.target = null;   // where on the ride the way back goes to
@@ -225,13 +227,21 @@ export class Guide {
     this.asked = null;    // { t, p } of the last ask
     this.skipFrom = 0;    // Skip ahead: rejoin past this
     this.done = false;
+    this.side = null;     // a side trip off the ride (to gas): { route, track, turns, to }, followed until you're there
+    this.sideTo = null;   // where the side trip goes, { p, name }, while it's on (asked for, or followed)
+    this.sideAsking = null;  // the way there being asked for (its own: a way back still being asked for can't hold it up)
   }
 
-  get state() { return this.done ? 'done' : this.main.on !== false ? 'on' : this.detour ? 'detour' : 'off'; }
+  get state() {
+    if (this.done) return 'done';
+    if (this.sideTo) return 'side';
+    return this.main.on !== false ? 'on' : this.detour ? 'detour' : 'off';
+  }
 
   fix(f) {
     if (this.done) return null;
     this.last = f;
+    if (this.sideTo) return this.sideFix(f);
     const was = this.state, main = this.main.update(f);
     let event = null;
     if (main.on) {
@@ -264,10 +274,51 @@ export class Guide {
     const heading = this.main.nearest(target.p, target.m - 1, target.m + 30)?.heading ?? null;
     this.asking = Promise.resolve(this.reroute(f.p, f.heading, { ...target, heading })).catch(() => null).then(r => {
       this.asking = null;
-      if (!r || this.main.on !== false || this.detour) return;
+      if (!r || this.main.on !== false || this.detour || this.sideTo) return;
       this.detour = { route: r, track: new Track(r.path), turns: turnsOf(r, false), target };
       this.detour.track.update(this.last);
       this.onDetour();
+    });
+  }
+
+  // A side trip to `to` ({ p, name }, a gas station), from where you are: the router's way there is followed (turns,
+  // banner) until you're within NAV.arriveM of it, whether you're on the ride meanwhile or not; 'there' then, and
+  // from there the usual way back onto the ride. Leave the way there and it's asked for again (as often as a way back).
+  /** @param {{ p: number[], name?: string }} to */
+  goTo(to) {
+    if (!check(to && Array.isArray(to.p) && to.p.length === 2, 'goTo: a place to go')) return;
+    this.sideTo = to;
+    this.side = null;
+    this.sideAsked = null;
+    if (this.last) this.askSide(this.last);
+  }
+  cancelSide() { this.sideTo = null; this.side = null; }
+
+  /** @param {any} f a GPS fix, as fix() takes */
+  sideFix(f) {
+    this.main.update(f);  // still where you are on the ride, for after
+    const to = this.sideTo, s = this.side && this.side.track.update(f);
+    if (!to) return null;
+    if (flat(f.p, to.p) <= NAV.arriveM || (s && s.on && s.m >= s.total - NAV.arriveM)) {
+      this.cancelSide();
+      this.asked = null;  // the way back can be asked for at once
+      return 'there';
+    }
+    if (!s || s.on === false) this.askSide(f);
+    return null;
+  }
+
+  /** @param {any} f a GPS fix, as fix() takes */
+  askSide(f) {
+    const t = this.now(), to = this.sideTo;
+    if (!to || this.sideAsking || (this.sideAsked && (t - this.sideAsked) / 1000 < NAV.rerouteS)) return;
+    this.sideAsked = t;
+    this.sideAsking = Promise.resolve(this.reroute(f.p, f.heading, { p: to.p, heading: null })).catch(() => null).then(r => {
+      this.sideAsking = null;
+      if (!r || this.sideTo !== to) return;
+      this.side = { route: r, track: new Track(r.path), turns: turnsOf(r, false), to };
+      this.side.track.update(this.last);
+      this.onSide();
     });
   }
 
@@ -280,7 +331,10 @@ export class Guide {
   }
 
   // The track and turns being followed now: the way back while there is one, else the ride.
-  get leg() { return this.state === 'detour' ? this.detour : { track: this.main, turns: this.turns }; }
+  get leg() {
+    if (this.side) return this.side;
+    return this.state === 'detour' ? this.detour : { track: this.main, turns: this.turns };
+  }
 
   // The next turns from where you are on the leg being followed (the turn, and metres to it).
   upcoming(n = 2) {
@@ -290,6 +344,7 @@ export class Guide {
 
   // Metres left to ride: the way back, then the ride from where it rejoins.
   get leftM() {
+    if (this.side) return this.side.track.total - this.side.track.m + Math.max(0, this.main.total - this.main.m);
     if (this.state === 'detour') return this.detour.track.total - this.detour.track.m + this.main.total - this.detour.target.m;
     return Math.max(0, this.main.total - this.main.m);
   }

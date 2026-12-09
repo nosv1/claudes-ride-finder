@@ -191,6 +191,9 @@ For each of 1 h, 1½ h, 3 h and 6 h, from Lee's Summit and from somewhere rural:
 - The version shows under the home list and on the About page. After pushing an update (with the version bumped),
   the installed app on a phone offers "Update" when it's opened or switched back to, and shows the new version after.
 - ✱ Right after a push (within 10 minutes), Update loads the new version on the first tap; no Ctrl+Shift+R needed.
+- ✱ The gas stations on a planned ride are big pump pins on the map (green for 90+), easy to spot while riding.
+- ✱ In Ride mode, tap the gas line: Gas ahead lists the next stations; tap one and it routes you there (purple, turns
+  called), says you're there and opens Filled up, then takes you back onto the ride. Cancel gas stop calls it off.
 - ✱ Voice volume (Loud by default): with music playing, Test on Normal, Loud and Loudest: each is louder than the last,
   and Loudest doesn't crackle.
 - The About page's links open in a new tab, and every service the app uses is credited.

@@ -709,6 +709,24 @@ test('Ride mode: follows you along the ride, says the turn, notices you left it,
   await page.eval("RF.ride.range = 0.2; RF.ride.tankAt = RF.ride.ridden; RF.ride.update()");
   assert.match(await page.eval("document.querySelector('.ride-gas').innerText"), /Low: ~0 mi in tank, next gas 0\.3\d mi/);
   assert.ok(await page.eval("__said.includes('Fuel’s getting low.')"));
+  // Gas ahead, and how to get there: the tank sheet lists it; a tap routes there (a side trip, drawn and in the
+  // banner), and getting there opens the tank sheet for Filled up. (The router stubbed: straight there.)
+  await page.eval(`(() => { const r = RF.ride, m = r.guide.main.m, g = RF.store.byId.get(${MO150}).geom, s = g[Math.min(g.length - 1, ${mid} + 8)];
+    r.gas = [{ m: m + 500, name: 'Casey’s', city: 'Warrensburg', p: [s[0] + 0.002, s[1]] }];
+    r.guide.reroute = async (p, heading, to) => ({ path: [p, to.p], maneuvers: [] }); })()`);
+  await page.eval("document.querySelector('.ride-gas').click()");
+  assert.match(await page.eval("document.querySelector('.ride-gas-list').innerText"), /Casey’s · Warrensburg · 0\.3\d mi ahead/);
+  await page.eval("document.querySelector('.ride-gas-go').click()");
+  await page.waitFor("RF.ride.guide.state === 'side' && !!RF.ride.guide.side", 5000);
+  assert.match(await page.eval("document.getElementById('toast').innerText"), /Taking you to Casey’s, then back to your ride/);
+  assert.match(await page.eval("document.querySelector('.ride-banner').innerText"), /you’re at Casey’s/);
+  assert.ok(await page.eval("[...document.querySelectorAll('.ride-skip')].some(b => !b.hidden && b.textContent === 'Cancel gas stop')"));
+  await page.eval(`(() => { const p = RF.ride.guide.sideTo.p;
+    __gps({ coords: { latitude: p[0], longitude: p[1], heading: 0, speed: 3, accuracy: 5 }, timestamp: Date.now() }); })()`);
+  assert.equal(await page.eval('RF.ride.guide.state === "side"'), false, 'there');
+  assert.match(await page.eval("document.getElementById('toast').innerText"), /At Casey’s\. Tap Filled up once you have/);
+  assert.ok(await page.eval("!document.querySelector('.ride-gas-list').closest('.ride-tags').hidden"), 'the tank sheet, open');
+  await gps(mid + 4);  // back on the ride
   // Filled up: tap the line, Full.
   await page.eval("document.querySelector('.ride-gas').click()");
   await page.eval("[...document.querySelectorAll('.ride-tag')].find(b => /Filled up/.test(b.textContent)).click()");

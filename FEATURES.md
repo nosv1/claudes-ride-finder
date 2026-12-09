@@ -825,6 +825,17 @@ colored road), Add a stop here, Street View here.
   left and when you'd be back (or there). **Tag road** (big buttons: Rough, Gravel, Don't ride, Great) tags the mile
   or so of the road around you. **End** takes two taps (a bump on the mount doesn't end it). At the end: miles ridden
   and time.
+- **Gas, and how to get there** (12-09, the rider: "if I need gas, I need to know how to get there"). The gas line in
+  the bar opens a sheet: **Gas ahead**, the next three stations on the ride (within 1.2 km of it), "⛽ Casey's ·
+  Warrensburg · 3.2 mi ahead". A tap is a **side trip** (`Guide.goTo` in nav.js): the router's way from where you are
+  to the station, followed (purple line, turns in the banner and called out, "· to Casey's") until you're within 60 m
+  of it, whether or not you're on the ride on the way; **Cancel gas stop** under the banner calls it off. There, it
+  says so and opens the tank sheet for **Filled up**; leaving, you're off the ride, so the usual way back takes you on
+  ahead. No new voice lines (the recorded voices have none for it): the turns there are called like any others. With
+  no range set (no bike), the gas line still shows the next station ("⛽ Gas in 4 mi") and the sheet.
+- **On the map**, the stations on the ride are pump pins in their color (green 90+, light green likely, grey unknown,
+  red none), 36 px for the planned stops and 26 px for the rest, never hidden by labels (`route-fuel`, a symbol layer;
+  they were 5–8 px dots).
 - **The tank** (a line in the bar): "⛽ ~95 mi in tank · gas in 4 mi", counted down from what's left at the start in
   the ride's bike. **Your bikes** are typed in on the account page (`bikes.js`; kept in settings): a name, the tank in
   gallons, the mpg (range = gal × mpg) and the least **octane** it takes, a number (85, 87–94; no grade names). A

@@ -87,6 +87,24 @@ const lightImage = left => canvasImage(28, 44, ctx => {
   });
 });
 
+// A gas station on the planned ride: a pump on a pin, in the station's color (FUEL_STATUS: green for 90+ octane), big
+// enough to spot at a glance (12-09, the rider: "make it more obvious on the map where those gas stations are").
+/** @param {string} color */
+const pumpImage = color => canvasImage(64, 78, /** @param {CanvasRenderingContext2D} ctx */ ctx => {
+  ctx.beginPath(); ctx.moveTo(22, 56); ctx.lineTo(42, 56); ctx.lineTo(32, 75); ctx.closePath();
+  ctx.fillStyle = '#111'; ctx.fill();
+  roundRect(ctx, 4, 4, 56, 56, 14);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#111'; ctx.stroke();
+  ctx.fillStyle = '#111';
+  roundRect(ctx, 15, 14, 22, 34, 3); ctx.fill();          // the pump
+  ctx.fillRect(12, 46, 28, 5);                             // its base
+  ctx.fillStyle = '#fff'; ctx.fillRect(19, 19, 14, 9);     // its display
+  ctx.beginPath(); ctx.moveTo(37, 22); ctx.lineTo(45, 22); ctx.lineTo(47, 40); ctx.lineTo(42, 44);
+  ctx.lineWidth = 3.5; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; ctx.stroke();  // the hose
+  ctx.fillStyle = '#111'; ctx.fillRect(42, 15, 7, 9);      // the nozzle
+});
+
 export class MapView {
   constructor(container, { center, zoom, insets }) {
     this.insets = insets;   // () => { top, right, bottom, left } in px, the parts covered by the UI
@@ -211,10 +229,11 @@ export class MapView {
           // facing the camera, so it doesn't flatten to a sliver when tilted.
           { id: 'rider', type: 'circle', source: 'rider', paint: { 'circle-radius': 9, 'circle-color': '#1c7ed6',
             'circle-stroke-color': '#fff', 'circle-stroke-width': 3, 'circle-pitch-alignment': 'viewport' } },
-          { id: 'route-fuel', type: 'circle', source: 'routeFuel', paint: {
-            'circle-radius': ['case', ['get', 'pick'], 8, 5], 'circle-stroke-color': ['case', ['get', 'pick'], '#fff', '#111'],
-            'circle-stroke-width': ['case', ['get', 'pick'], 2.5, 1.5],
-            'circle-color': ['match', ['get', 'status'], 2, FUEL_STATUS[2].color, 1, FUEL_STATUS[1].color, -1, FUEL_STATUS['-1'].color, FUEL_STATUS[0].color] } },
+          // Gas on the ride: a pump pin standing on the station (the planned stops bigger), never hidden by labels.
+          { id: 'route-fuel', type: 'symbol', source: 'routeFuel', layout: {
+            'icon-image': ['match', ['get', 'status'], 2, 'pump-2', 1, 'pump-1', -1, 'pump--1', 'pump-0'],
+            'icon-size': ['case', ['get', 'pick'], 1, 0.72], 'icon-anchor': 'bottom',
+            'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'pick'], 1, 0] } },
         ],
       },
     });
@@ -236,6 +255,7 @@ export class MapView {
       this.map.addImage('arrow', arrowImage(), { pixelRatio: 2 });
       this.map.addImage('light', lightImage(false), { pixelRatio: 2 });
       this.map.addImage('light-left', lightImage(true), { pixelRatio: 2 });
+      for (const [k, s] of Object.entries(FUEL_STATUS)) this.map.addImage(`pump-${k}`, pumpImage(s.color), { pixelRatio: 2 });
     });
     this.bindEvents();
   }

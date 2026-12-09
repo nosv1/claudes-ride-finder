@@ -1245,3 +1245,52 @@ test('the offline copy has every one of the app’s modules (one left out breaks
   const modules = readdirSync(new URL('../../js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'usage-page.js').map(f => `js/${f}`);
   assert.deepEqual(modules.filter(f => !shell.has(f)), []);
 });
+
+test('Ride mode: a side trip to gas is followed there (on the ride or off it), then the way back', async () => {
+  let asked = null, now = 0, sides = 0;
+  const gas = { p: [39.008, -93.99], name: 'Casey’s' };
+  const g = new Guide(ell(), { now: () => now, onSide: () => { sides++; }, reroute: async (p, heading, to) => {
+    asked = { p, heading, to };
+    // To the station: up the ride's north leg, then east to it. The way back: straight to the spot asked for.
+    return to.p === gas.p ? { path: [p, [39.008, -94], gas.p], maneuvers: [] } : { path: [p, to.p], maneuvers: [] };
+  } });
+  g.fix(fixAt([39.004, -94], 0));
+  g.goTo(gas);
+  assert.equal(g.state, 'side');
+  await g.sideAsking;
+  assert.equal(asked.to.p, gas.p);
+  assert.equal(sides, 1, 'the way there arrived');
+  // Still on the ride's line, but following the way to gas: no "back", no turns of the ride's.
+  now += 1000;
+  assert.equal(g.fix(fixAt([39.006, -94], 0)), null);
+  assert.equal(g.state, 'side');
+  assert.ok(g.leg === g.side && g.leftM > g.side.track.total - g.side.track.m);
+  // Off the ride now, along the way there: no "off", and no way back asked for.
+  now += 1000;
+  assert.equal(g.fix(fixAt([39.008, -93.996], 90)), null);
+  assert.equal(asked.to.p, gas.p);
+  // There.
+  now += 1000;
+  assert.equal(g.fix(fixAt([39.008, -93.9905], 90)), 'there');
+  assert.equal(g.side, null);
+  // Leaving the station: off the ride, so a way back.
+  for (const lon of [-93.9904, -93.9903, -93.9902]) { now += 1000; g.fix(fixAt([39.0081, lon], 270)); }
+  await g.asking;
+  assert.notEqual(asked.to.p, gas.p);
+  assert.equal(g.state, 'detour');
+  // Called off before the way there arrives: nothing changes.
+  const h = new Guide(ell(), { reroute: async () => ({ path: [[39.004, -94], gas.p], maneuvers: [] }) });
+  h.fix(fixAt([39.004, -94], 0));
+  h.goTo(gas);
+  h.cancelSide();
+  await h.sideAsking;
+  // A way back still being asked for (no signal) doesn't hold up the way to gas.
+  const slow = new Guide(ell(), { now: () => now, reroute: (p, heading, to) => (to.p === gas.p ? Promise.resolve({ path: [p, gas.p], maneuvers: [] }) : new Promise(() => {})) });
+  for (const lat of [39.006, 39.007, 39.008]) { now += 1000; slow.fix(fixAt([lat, -93.996], 0)); }
+  assert.ok(slow.asking, 'a way back, never answered');
+  slow.goTo(gas);
+  await slow.sideAsking;
+  assert.ok(slow.side, 'the way there came anyway');
+  assert.equal(h.state, 'on');
+  assert.equal(h.side, null);
+});

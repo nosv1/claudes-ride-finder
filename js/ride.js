@@ -55,7 +55,8 @@ export class Ride {
     this.onTank = gas && gas.onTank || (() => {});
     this.tankSaved = gas && gas.used || 0;
     this.gasSaid = new Set(); // warnings said, so each is said once
-    this.guide = new Guide(route, { reroute, onDetour: () => { this.say(line('detour')); this.showDetour(); this.update(); } });
+    this.guide = new Guide(route, { reroute, onDetour: () => { this.say(line('detour')); this.showDetour(); this.update(); },
+      onSide: () => { this.showDetour(); this.update(); } });
     this.fix = null;          // the latest GPS fix
     this.shownAt = null;      // where the arrow is drawn, gliding from fix to fix
     this.glide = null;        // { from, to, t0, ms }
@@ -102,13 +103,14 @@ export class Ride {
     this.ontoEl = h('div.ride-onto');
     this.thenEl = h('div.ride-then', { hidden: true });
     this.skipBtn = h('button.btn.small.ride-skip', { hidden: true, onclick: () => { this.guide.skip(); this.say(line('skipahead')); this.update(); } }, 'Skip ahead');
+    this.sideBtn = h('button.btn.small.ride-skip', { hidden: true, onclick: () => { this.guide.cancelSide(); this.showDetour(); this.update(); } }, 'Cancel gas stop');
     // The whole ride, small, under the banner: where you are on it, what's ridden, your spots. A tap: Overview.
     this.mini = miniMap(this.route.path, 'ride-mini');
     this.mini.marks(this.spots.map(s => ({ p: s.p, color: s.kind.color })));
     this.mini.el.title = 'The whole ride: tap for Overview';
     this.mini.el.addEventListener('click', () => this.overview());
     this.banner = h('div.ride-banner', {}, h('div.ride-next', {}, this.arrowEl, h('div.ride-words', {}, this.distEl, this.ontoEl)),
-      this.thenEl, this.skipBtn, this.mini.el);
+      this.thenEl, this.skipBtn, this.sideBtn, this.mini.el);
     this.crestEl = h('div.fly-crest.ride-crest', { hidden: true });
     this.spotEl = h('div.fly-crest.ride-crest.ride-spot', { hidden: true });
     // One tap, no menus: a bump just happened. It's labelled after the ride.
@@ -121,14 +123,17 @@ export class Ride {
     this.endBtn = h('button.btn.ride-btn.end', { onclick: () => this.end() }, h('span', { html: icon.x }), 'End');
     this.recenterBtn = h('button.btn.primary.ride-recenter', { hidden: true, onclick: () => this.follow(true) }, h('span', { html: icon.go }), 'Recenter');
     // The tank: a line in the bar; a tap says how full it is now.
-    this.gasEl = h('button.ride-gas', { hidden: !this.range, onclick: () => { this.tankSheet.hidden = !this.tankSheet.hidden; } });
+    this.gasEl = h('button.ride-gas', { hidden: !this.range && !this.gas.length, onclick: () => { this.showGasAhead(); this.tankSheet.hidden = !this.tankSheet.hidden; } });
+    this.gasList = h('div.ride-gas-list');
     this.tripInput = h('input.ride-trip', { type: 'number', inputmode: 'decimal', min: 0, max: 999, placeholder: 'Trip meter, mi' });
     this.tankSheet = h('div.ride-tags', { hidden: true },
-      h('div.ride-tags-title', {}, 'The tank'),
-      h('button.ride-tag.wide', { style: '--c:#4dabf7', onclick: () => this.setTank(0) }, 'Filled up'),
-      h('div.ride-trip-row', {}, this.tripInput,
-        h('button.btn', { onclick: () => { if (this.tripInput.value !== '') this.setTank(+this.tripInput.value); } }, 'Set')),
-      h('div.muted.small', {}, 'Or the miles on your trip meter since you filled up.'),
+      h('div.ride-tags-title', {}, 'Gas ahead'),
+      this.gasList,
+      ...(this.range ? [h('div.ride-tags-title', {}, 'The tank'),
+        h('button.ride-tag.wide', { style: '--c:#4dabf7', onclick: () => this.setTank(0) }, 'Filled up'),
+        h('div.ride-trip-row', {}, this.tripInput,
+          h('button.btn', { onclick: () => { if (this.tripInput.value !== '') this.setTank(Number(this.tripInput.value)); } }, 'Set')),
+        h('div.muted.small', {}, 'Or the miles on your trip meter since you filled up.')] : []),
       h('button.btn.wide', { onclick: () => { this.tankSheet.hidden = true; } }, 'Cancel'));
     this.tagSheet = h('div.ride-tags', { hidden: true },
       h('div.ride-tags-title', {}, 'Tag the road you’re on'),
@@ -194,6 +199,7 @@ export class Ride {
     if (event === 'off') this.say(line('off'));
     else if (event === 'back' || event === 'skipped') { this.say(line(event)); this.showDetour(); }
     else if (event === 'done') this.finish();
+    else if (event === 'there') this.atGas(this.lastGas);
     // On the ride, the arrow sits on its line; off it, where the GPS says.
     const leg = this.guide.leg.track, at = leg.on && leg.spot && leg.spot.d < 30 ? leg.spot.p : p;
     this.glide = { from: this.shownAt || at, to: at, t0: performance.now(), ms: clamp(prev ? f.t - prev.t : 0, 300, 1500) };
@@ -254,6 +260,83 @@ export class Ride {
     return { text: `${base} · gas in ${mi(next)} mi` };
   }
 
+  /** @typedef {{ p: number[], heading: number | null, speed: number, accuracy: number, t: number }} Fix */
+  /** @typedef {{ turn: { type: number, names?: string[], text?: string, sign?: object }, inM: number }} Upcoming */
+  /** @typedef {{ m: number, name?: string, city?: string, p?: number[] }} GasStop */
+  // Where the gas stop is going, by name.
+  sideName() { const to = this.guide.sideTo; return (to && to.name) || 'the gas station'; }
+
+  // The banner: the next turn on what you're following, or what's going on (no GPS, off the ride, arrived).
+  /** @param {Fix | null} f @param {string} state @param {Upcoming} [next] @param {Upcoming} [after] */
+  showBanner(f, state, next, after) {
+    this.arrowEl.style.transform = '';
+    if (!f) this.noFix();
+    else if (state === 'done') this.words('⚑', this.loop ? 'Back at the start' : 'Arrived', '');
+    else if (state === 'off') this.offRide(f);
+    else if (state === 'side' && !this.guide.side) {
+      this.words('⛽', this.sideName(), this.guide.sideAsking ? 'Finding the way there…' : 'No way there yet (signal?)');
+    } else if (next) this.showTurn(state, next, after);
+    else this.showLeft(state);
+  }
+  noFix() {
+    const t = this.gpsTrouble;
+    this.words('◎', t === 'denied' ? 'Location is off' : 'Finding you…',
+      t === 'denied' ? 'Allow location for this site in your phone’s settings, then start the ride again.'
+        : t === 'none' ? 'This device can’t give a location.' : 'Waiting for GPS. Out in the open helps.');
+  }
+  // Off the ride with no way back yet (asking, or no signal): which way the ride is, and how far.
+  /** @param {Fix} f */
+  offRide(f) {
+    const g = this.guide, to = g.target && g.target.p, d = to ? distance(f.p, to) : null;
+    const dir = to && f.heading != null ? relAngle(bearing(f.p, to), f.heading) : 0;
+    this.words('↑', 'Off your ride', d ? `${g.asking ? 'Finding a way back' : 'No way back yet (signal?)'} · the ride is ${shown(d)} that way` : 'Finding a way back…');
+    this.arrowEl.style.transform = `rotate(${Math.round(dir)}deg)`;
+  }
+  /** @param {string} arrow @param {string} dist @param {string} onto */
+  words(arrow, dist, onto) { this.arrowEl.textContent = arrow; this.distEl.textContent = dist; this.ontoEl.textContent = onto; }
+  // The next turn (and the one after, if it comes soon), and where it's taking you.
+  /** @param {string} state @param {Upcoming} next @param {Upcoming} [after] */
+  showTurn(state, next, after) {
+    this.words(turnArrow(next.turn.type), shown(next.inM), next.turn.type === 4 ? (this.loop ? 'Back at the start' : 'Arrive') : turnOnto(next.turn));
+    if (state === 'detour') this.ontoEl.textContent += ' · on the way back to your ride';
+    if (state === 'side') this.ontoEl.textContent += ` · to ${this.sideName()}`;
+    if (after && after.inM - next.inM < 400) {
+      this.thenEl.hidden = false;
+      this.thenEl.textContent = `then ${turnArrow(after.turn.type)} ${turnOnto(after.turn)}`;
+    }
+  }
+  // No turns left on what you're following: how far to where it ends.
+  /** @param {string} state */
+  showLeft(state) {
+    const g = this.guide, way = state === 'side' ? g.side : state === 'detour' ? g.detour : null;
+    if (way && state === 'side') this.words('⛽', shown(way.track.total - way.track.m), `and you’re at ${this.sideName()}`);
+    else if (way) this.words('↑', shown(way.track.total - way.track.m), 'and you’re back on your ride');
+    else this.words('↑', shown(g.leftM), this.loop ? 'to the start' : 'to the end');
+  }
+
+  // Gas ahead on the ride, nearest first (up to three), each a button that takes you there (a side trip: the router's
+  // way there, then the way back onto the ride). Listed in the tank sheet, which the gas line opens.
+  showGasAhead() {
+    const m = this.guide.main.m, ahead = this.gas.filter(s => s.m > m + 50 && s.p).slice(0, 3);
+    this.gasList.replaceChildren(...(ahead.length ? ahead.map(s => h('button.ride-tag.wide.ride-gas-go', { style: '--c:#40c057', onclick: () => this.goToGas(s) },
+      `⛽ ${s.name || 'Gas'}${s.city ? ` · ${s.city}` : ''} · ${miles(s.m - m)} mi ahead`)) : [h('div.muted.small', {}, 'No gas ahead on the ride.')]));
+  }
+  /** @param {GasStop} s */
+  goToGas(s) {
+    this.tankSheet.hidden = true;
+    this.lastGas = s.name;
+    if (s.p) this.guide.goTo({ p: s.p, name: s.name || 'the gas station' });
+    toast(`Taking you to ${s.name || 'gas'}, then back to your ride`);
+    this.update();
+  }
+  // At the station: the tank sheet, for Filled up.
+  /** @param {string} [name] */
+  atGas(name) {
+    this.showDetour();
+    toast(`At ${name || 'the gas station'}. Tap Filled up once you have.`);
+    if (this.range) { this.showGasAhead(); this.tankSheet.hidden = false; }
+  }
+
   // Mark spot: a pin where you are, labelled after the ride.
   mark() {
     const f = this.fix;
@@ -294,7 +377,11 @@ export class Ride {
     this.map.fitBounds([[b[1], b[0]], [b[3], b[2]]], { padding: { top: 150, bottom: 190, left: 30, right: 30 }, bearing: 0, pitch: 0, duration: 600 });
   }
 
-  showDetour() { this.mapView.setDetour(this.guide.state === 'detour' ? this.guide.detour.route.path : null); }
+  // The way back (or the way to gas) on the map, in purple.
+  showDetour() {
+    const g = this.guide, way = g.side || (g.state === 'detour' ? g.detour : null);
+    this.mapView.setDetour(way ? way.route.path : null);
+  }
 
   showRidden() {
     const t = this.guide.main;
@@ -335,36 +422,10 @@ export class Ride {
     const g = this.guide, f = this.fix, state = g.state;
     const [next, after] = g.upcoming(2);
     this.skipBtn.hidden = !(state === 'off' || state === 'detour');
+    this.sideBtn.hidden = state !== 'side';
     this.thenEl.hidden = true;
     this.banner.classList.toggle('off', state === 'off');
-    const words = (arrow, dist, onto) => { this.arrowEl.textContent = arrow; this.distEl.textContent = dist; this.ontoEl.textContent = onto; };
-    if (!f) {
-      const t = this.gpsTrouble;
-      words('◎', t === 'denied' ? 'Location is off' : 'Finding you…',
-        t === 'denied' ? 'Allow location for this site in your phone’s settings, then start the ride again.'
-          : t === 'none' ? 'This device can’t give a location.' : 'Waiting for GPS. Out in the open helps.');
-    } else if (state === 'done') {
-      words('⚑', this.loop ? 'Back at the start' : 'Arrived', '');
-    } else if (state === 'off') {
-      // No way back yet (asking, or no signal): which way the ride is, and how far.
-      const to = g.target && g.target.p, d = to ? distance(f.p, to) : null;
-      const dir = to && f.heading != null ? relAngle(bearing(f.p, to), f.heading) : 0;
-      words('↑', 'Off your ride', d ? `${g.asking ? 'Finding a way back' : 'No way back yet (signal?)'} · the ride is ${shown(d)} that way` : 'Finding a way back…');
-      this.arrowEl.style.transform = `rotate(${Math.round(dir)}deg)`;
-    } else if (next) {
-      words(turnArrow(next.turn.type), shown(next.inM), next.turn.type === 4 ? (this.loop ? 'Back at the start' : 'Arrive') : turnOnto(next.turn));
-      if (state === 'detour') this.ontoEl.textContent += ' · on the way back to your ride';
-      if (after && after.inM - next.inM < 400) {
-        this.thenEl.hidden = false;
-        this.thenEl.textContent = `then ${turnArrow(after.turn.type)} ${turnOnto(after.turn)}`;
-      }
-    } else if (state === 'detour') {
-      const d = g.detour.track;
-      words('↑', shown(d.total - d.m), 'and you’re back on your ride');
-    } else {
-      words('↑', shown(g.leftM), this.loop ? 'to the start' : 'to the end');
-    }
-    if (state !== 'off') this.arrowEl.style.transform = '';
+    this.showBanner(f, state, next, after);
     // The bar.
     const here = f && this.roadAt(f.p, f.heading ?? 0);
     this.roadEl.replaceChildren(...(here ? [here.ref ? h('span.fly-ref', {}, here.ref.split(' / ')[0]) : '', h('span.fly-name', {}, here.name || '')] : []));
@@ -383,13 +444,16 @@ export class Ride {
     const ft = d => `${Math.round(d * 3.281 / 10) * 10} ft`;
     this.crestEl.hidden = !crest;
     if (crest) this.crestEl.textContent = crest.m - m > 30 ? `⚠ Blind crest ahead · ${ft(crest.m - m)}` : '⚠ Blind crest';
-    // The tank.
+    // The tank (and with no range known, just the next gas).
     if (this.range) {
       const gs = this.gasState(m, state === 'on');
       this.gasEl.textContent = gs.text;
       this.gasEl.classList.toggle('warn', !!gs.warn);
       if (gs.say && !this.gasSaid.has(gs.key)) { this.gasSaid.add(gs.key); this.say(line(gs.say)); }
       this.saveTank();
+    } else if (this.gas.length) {
+      const gas = this.gas.find(s => s.m > m + 50);
+      this.gasEl.textContent = gas ? `⛽ Gas in ${miles(gas.m - m)} mi` : '⛽ No more gas on the ride';
     }
     // Your spots, from about 1,000 ft out.
     const spot = state === 'on' && this.spots.find(s => s.m - m > -30 && s.m - m < NAV.spotM);
