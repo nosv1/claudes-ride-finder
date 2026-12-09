@@ -1049,7 +1049,6 @@ test('Ride mode: a heads-up, then the call, each once, in words and in recorded 
 });
 
 test('Ride mode: every clip it can ask for is recorded, in every voice', async () => {
-  const { readdirSync } = await import('node:fs');
   const phrases = JSON.parse(readFileSync(new URL('../../voice/phrases.json', import.meta.url), 'utf8'));
   const voices = JSON.parse(readFileSync(new URL('../../voice/voices.json', import.meta.url), 'utf8'));
   const asked = new Set(['continue', 'arrive', 'arriveloop', 'start', 'off', 'detour', 'back', 'skipped', 'skipahead', 'crest', 'voiceon',

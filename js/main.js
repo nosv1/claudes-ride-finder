@@ -2343,7 +2343,7 @@ function startRide() {
     // Gas on the way (90+ only, if that's on), and your range: the bar counts it down and says when to stop.
     // The bike this ride is on: what's in its tank to start, and the miles ridden added to its trip meter as you go.
     gas: { range: tankRange(), used: tankUsed(), onTank: used => { const b = myBike(); if (complete(b)) setBike(b.id, { tankMiles: Math.round(used * 10) / 10 }); },
-      stops: P.planFuel(r.path, store.fuel, tankRange(), minOctane()).ok.map(a => ({ m: a.mile * 1609.34, name: a.item.name, city: a.item.city })) },
+      stops: P.planFuel(r.path, store.fuel, tankRange(), minOctane()).ok.map(a => ({ m: a.mile * 1609.34, name: a.item.name, city: a.item.city, p: [a.item.lat, a.item.lon] })) },
     voice: load(VOICE_KEY) !== false, onVoice: on => save(VOICE_KEY, on),
     // The way back onto the ride: from where you are, the way you're going, onto it going its way. If the router
     // can't match that (it falls back to the plain one, which has no turns to call), without the way at the end.
@@ -2653,14 +2653,20 @@ function voiceField() {
           phone.map(v => opt(`phone:${v.voiceURI}`, v.lang === 'en-US' ? v.name : `${v.name} (${v.lang.slice(3) || v.lang})`)))),
       h('button.btn.small', { onclick: () => speak(SAMPLE) }, iconEl(icon.sound), 'Test')),
     h('div.seg', {}, RATES.map(([v, l]) => h(`button${String(pick.rate || '1') === v ? '.on' : ''}`, { onclick: () => set({ rate: v }) }, l))),
-    // How loud, for a recorded voice (the phone's own can't be turned up). Loud by default.
-    pick.phone ? '' : h('div.seg.voice-level', { 'aria-label': 'Voice volume' },
-      LEVELS.map(([v, l]) => h(`button${String(boostOf(pick)) === v ? '.on' : ''}`, { onclick: () => set({ boost: v }) }, l))),
+    voiceLevels(pick, set),
     h('p.fineprint', {}, pick.phone
       ? ['Your phone’s voices say road names, but on iPhone they stop your music. ',
         iPhone() ? 'More voices: Settings → Accessibility → Spoken Content → Voices → English (Enhanced or Premium ones sound best).' : '']
       : natural ? 'Plays over your music, at its volume: Loud and Loudest make the voice itself louder, to carry over it. Road names load when the ride starts, so start it with signal; the turns work without it.'
         : 'Recorded voices play over your music, at its volume (Loud and Loudest make the voice itself louder), and work without signal. They don’t say road names: the banner shows them.'));
+}
+
+// How loud, for a recorded voice (the phone's own can't be turned up). Loud by default.
+/** @param {import('./voice.js').VoicePick} pick @param {(patch: object) => void} set */
+function voiceLevels(pick, set) {
+  if (pick.phone) return '';
+  return h('div.seg.voice-level', { 'aria-label': 'Voice volume' },
+    LEVELS.map(([v, l]) => h(`button${String(boostOf(pick)) === v ? '.on' : ''}`, { onclick: () => set({ boost: v }) }, l)));
 }
 
 function openGoogle() {
