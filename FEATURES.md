@@ -794,6 +794,15 @@ colored road), Add a stop here, Street View here.
     there yet is left out, and the banner shows it. Only the name is sent; the API keeps each clip once by voice and
     text (shared, not tied to anyone), and makes at most 2,000 new characters a day, inside Workers AI's free
     allowance (shared with claude-spells), then refuses new ones until tomorrow.
+  - **How loud** (12-09, the rider: "it's not louder than my music, and I can't turn my music down"): Normal, **Loud**
+    (the default) or Loudest, under the voice picker, kept with it (`boost`: 0, 6, 12 dB). A page can't set the volume
+    on an iPhone and Web Audio is silent there, so the clips themselves are turned up (`js/loud.js`): the WAV's samples
+    times the gain, through a limiter (instant attack, 20 ms release) that holds peaks at 94% of full scale, so nothing
+    clips. Made when a clip first plays (well under a millisecond), once per clip and level. Measured gain on speech at
+    Loudest: Apollo and Zira +6 to +7.5 dB, Helena +5.7, Pandora +4 (her clips are dense already). Road names are
+    fetched as WAV (`format: 'wav'`) so they're turned up too. The phone's own voices can't be. The music isn't turned
+    down: the `transient` session plays over it at the same volume (Sound check 3); Sound check 7 tries
+    `transient-solo` (pause the music for the clip; does it come back?).
   - All of a voice's clips load into memory when a ride starts (Safari plays audio from the site in parts, which an
     offline cache can't serve), so the calls work without signal. One player for all of them, first played by the
     tap that starts the ride (iPhones only allow sound after a tap).

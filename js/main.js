@@ -11,7 +11,7 @@ import * as W from './weather.js';
 import { Fly } from './fly.js';
 import { check } from './check.js';
 import { Ride } from './ride.js';
-import { phoneVoices, recorded, loadVoices, voicePick, setVoicePick, speak, loadNames, SAMPLE, RATES } from './voice.js';
+import { phoneVoices, recorded, loadVoices, voicePick, setVoicePick, speak, loadNames, preload, SAMPLE, RATES, LEVELS, boostOf } from './voice.js';
 import { newBikeId, complete, rangeOf, bikeFor, upgradeBikes, OCTANES, octaneOf } from './bikes.js';
 import { TAGS, allTags, tagOf, setTags, setSpeed, speedFixes, restoreTags, avoidedIds, weightOf, tagWords, tagsForMap, onTagsChanged,
   SPOT_KINDS, spotKind, spots, spotById, addSpot, setSpot, removeSpot, spotsForMap } from './tags.js';
@@ -2639,6 +2639,7 @@ function exportSection() {
 function voiceField() {
   const pick = voicePick(), phone = phoneVoices(), natural = !pick.phone && recorded().find(v => v.id === pick.id && v.speaker);
   if (natural) void loadNames([SAMPLE.name], pick);  // so Test says the road too (it never fails: no name, no clip)
+  if (!pick.phone) void preload(pick);  // so Test plays at the volume picked (it catches its own failures)
   const set = patch => { const p = { ...voicePick(), ...patch }; setVoicePick(p); speak(SAMPLE, p); renderSoon(); };
   const choose = value => set(value.startsWith('rec:') ? { id: value.slice(4), phone: false } : { phone: true, uri: value.slice(6) });
   const now = pick.phone ? `phone:${pick.uri || ''}` : `rec:${pick.id}`;
@@ -2652,11 +2653,14 @@ function voiceField() {
           phone.map(v => opt(`phone:${v.voiceURI}`, v.lang === 'en-US' ? v.name : `${v.name} (${v.lang.slice(3) || v.lang})`)))),
       h('button.btn.small', { onclick: () => speak(SAMPLE) }, iconEl(icon.sound), 'Test')),
     h('div.seg', {}, RATES.map(([v, l]) => h(`button${String(pick.rate || '1') === v ? '.on' : ''}`, { onclick: () => set({ rate: v }) }, l))),
+    // How loud, for a recorded voice (the phone's own can't be turned up). Loud by default.
+    pick.phone ? '' : h('div.seg.voice-level', { 'aria-label': 'Voice volume' },
+      LEVELS.map(([v, l]) => h(`button${String(boostOf(pick)) === v ? '.on' : ''}`, { onclick: () => set({ boost: v }) }, l))),
     h('p.fineprint', {}, pick.phone
       ? ['Your phone’s voices say road names, but on iPhone they stop your music. ',
         iPhone() ? 'More voices: Settings → Accessibility → Spoken Content → Voices → English (Enhanced or Premium ones sound best).' : '']
-      : natural ? 'Plays over your music, at its volume. Road names load when the ride starts, so start it with signal; the turns work without it.'
-        : 'Recorded voices play over your music, at its volume, and work without signal. They don’t say road names: the banner shows them.'));
+      : natural ? 'Plays over your music, at its volume: Loud and Loudest make the voice itself louder, to carry over it. Road names load when the ride starts, so start it with signal; the turns work without it.'
+        : 'Recorded voices play over your music, at its volume (Loud and Loudest make the voice itself louder), and work without signal. They don’t say road names: the banner shows them.'));
 }
 
 function openGoogle() {

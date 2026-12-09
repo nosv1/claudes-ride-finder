@@ -7,10 +7,15 @@
 // Road." made by the API's /speak (worker/), fetched when a ride starts while there's signal and played after the
 // turn. Only the name is sent; a name not there yet is just left out.
 import { API_URL } from './config.js';
+import { louder } from './loud.js';
 
 const KEY = 'rf2-voice-pick';
 export const SAMPLE = { text: 'In half a mile, turn right onto Missouri D.', clips: ['dhalf', 'right'], name: 'MO D' };
 export const RATES = [['0.85', 'Slower'], ['1', 'Normal'], ['1.15', 'Faster']];
+// How much louder than recorded the clips play, in dB (loud.js), and the default: Loud (12-09, it was under his music).
+export const LEVELS = [['0', 'Normal'], ['6', 'Loud'], ['12', 'Loudest']];
+/** @param {{ boost?: string }} pick */
+export const boostOf = pick => Number(pick.boost ?? '6') || 0;
 export const log = [];  // the words of each thing said (for tests)
 
 let library = [];  // the recorded voices, [{ id, label, ext, chime }], from voice/voices.json
@@ -20,7 +25,10 @@ export const recorded = () => library;
 
 // { id } a recorded voice, or { phone: true, uri } one of the phone's ('' its default); and rate. Nothing picked (or
 // a recorded voice that's gone): the first recorded voice.
+/** @typedef {{ id?: string, phone?: boolean, uri?: string, rate?: string, boost?: string }} VoicePick */
+/** @returns {VoicePick} */
 export function voicePick() {
+  /** @type {VoicePick} */
   let pick = {};
   try { pick = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* none */ }
   return pick.phone || library.some(v => v.id === pick.id) ? pick : { ...pick, id: library[0] && library[0].id };
@@ -45,8 +53,17 @@ function mixIn() {
 // start does), then from then on. A phrase is a few clips played one after another.
 const player = typeof Audio === 'function' ? new Audio() : null;
 let queue = [];
-const loaded = new Map();  // clip URL → the clip in memory (preload): plays with no signal, and no partial loads
+const loaded = new Map();  // clip URL → the clip's bytes in memory (preload): plays with no signal, and no partial loads
 export const clipsLoaded = () => loaded.size;
+// "<dB>|<clip URL or name key>" → the clip at that loudness, ready to play (a blob URL). Made when first played, at most
+// once for each clip and level (three), so it's no bigger than the clips times three.
+const made = new Map();
+/** @param {string} key @param {ArrayBuffer} raw @param {number} db */
+function playable(key, raw, db) {
+  const k = `${db}|${key}`;
+  if (!made.has(k)) made.set(k, URL.createObjectURL(new Blob([(db && louder(raw, db)) || raw], { type: 'audio/wav' })));
+  return made.get(k);
+}
 const next = () => {
   const src = queue.shift();
   if (!src) return;
@@ -68,7 +85,7 @@ export function sayable(name) {
   for (const [re, w] of SAY) s = s.replace(re, w);
   return s.replace(/-/g, ' ');
 }
-const named = new Map();  // "<speaker>|onto <name>." → the clip (blob URL), a fetch in flight, or null (couldn't)
+const named = new Map();  // "<speaker>|onto <name>." → the clip's bytes (a WAV), a fetch in flight, or null (couldn't)
 const nameText = name => `onto ${sayable(name)}.`;
 
 // Fetch the name clips for these roads in the picked voice, if it's one that can say them.
@@ -79,17 +96,19 @@ export function loadNames(names, pick = voicePick()) {
     const text = nameText(name), key = `${v.speaker}|${text}`;
     if (!/^[\p{L}\p{N} .,'’&!?:;()/-]{1,120}$/u.test(text)) return null;
     if (named.has(key)) return named.get(key);
-    const job = fetch(`${API_URL}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: v.speaker }) })
-      .then(r => (r.ok ? r.blob() : null))
-      .then(b => { const url = b && b.size ? URL.createObjectURL(b) : null; named.set(key, url); return url; })
+    // A WAV, so it can be made louder like the rest (loud.js).
+    const job = fetch(`${API_URL}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: v.speaker, format: 'wav' }) })
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(b => { const raw = b && b.byteLength ? b : null; named.set(key, raw); return raw; })
       .catch(() => { named.delete(key); return null; });  // no signal: try again next time
     named.set(key, job);
     return job;
   }));
 }
-const nameClip = (v, name) => {
-  const url = v.speaker && name ? named.get(`${v.speaker}|${nameText(name)}`) : null;
-  return typeof url === 'string' ? url : null;
+/** @param {{ speaker?: string }} v @param {string | undefined} name @param {number} db */
+const nameClip = (v, name, db) => {
+  const key = v.speaker && name ? `${v.speaker}|${nameText(name)}` : '', raw = key ? named.get(key) : null;
+  return raw instanceof ArrayBuffer ? playable(`name:${key}`, raw, db) : null;
 };
 
 // Say a phrase { text, clips, name? }: the clips in the picked recorded voice (then the road's name, if the voice has
@@ -102,11 +121,12 @@ export function speak(phrase, pick = voicePick()) {
   if (v) {
     if (globalThis.speechSynthesis) speechSynthesis.cancel();
     // A robotic voice (chime) beeps first: a robot calling in, not one trying to sound like a person.
-    const name = nameClip(v, phrase.name);
+    const db = boostOf(pick), name = nameClip(v, phrase.name, db);
     if (!name && phrase.name) void loadNames([phrase.name], pick);  // for next time (a heads-up comes before the call)
-    queue = [...(v.chime ? [CHIME] : []), ...phrase.clips.map(k => `voice/${v.id}/${k}.${v.ext}`)].map(u => loaded.get(u) || u);
+    // A clip not loaded yet plays from the site, as recorded.
+    queue = [...(v.chime ? [CHIME] : []), ...phrase.clips.map(k => `voice/${v.id}/${k}.${v.ext}`)].map(u => (loaded.has(u) ? playable(u, loaded.get(u), db) : u));
     if (name) queue.push(name);
-    player.playbackRate = +pick.rate || 1;
+    player.playbackRate = Number(pick.rate) || 1;
     return next();
   }
   if (!globalThis.speechSynthesis || !phrase.text) return;
@@ -116,7 +136,7 @@ export function speak(phrase, pick = voicePick()) {
   const u = new SpeechSynthesisUtterance(phrase.text), pv = pick.uri && speechSynthesis.getVoices().find(x => x.voiceURI === pick.uri);
   if (pv) u.voice = pv;
   u.lang = pv ? pv.lang : 'en-US';
-  u.rate = +pick.rate || 1;
+  u.rate = Number(pick.rate) || 1;
   speechSynthesis.speak(u);
 }
 
@@ -136,7 +156,7 @@ export async function preload(pick = voicePick()) {
     await Promise.all(urls.map(async url => {
       if (loaded.has(url)) return;
       const res = await fetch(url).catch(() => null);
-      if (res && res.ok) loaded.set(url, URL.createObjectURL(await res.blob()));
+      if (res && res.ok) loaded.set(url, await res.arrayBuffer());
     }));
   } catch (e) { /* offline: the calls play if they were loaded before */ }
 }

@@ -623,6 +623,13 @@ test('Ride mode: follows you along the ride, says the turn, notices you left it,
   assert.equal(await page.eval("JSON.parse(localStorage.getItem('rf2-voice-pick')).rate"), '1.15');
   assert.ok(await page.eval("__said.includes('In half a mile, turn right onto Missouri D.')"));
   assert.ok(await page.eval("!!document.querySelector('.voice-field select option')"), 'a list of voices (the phone’s default at least)');
+  // How loud: Loud unless picked, and Loudest is kept. The clips load on this page, so Test plays them at that volume.
+  await page.waitFor("!!document.querySelector('.voice-level button.on')", 5000);
+  assert.equal(await page.eval("document.querySelector('.voice-level button.on').textContent"), 'Loud');
+  await page.waitFor('(async () => (await import("./js/voice.js")).clipsLoaded() > 10)()', 20000);
+  await page.eval("[...document.querySelectorAll('.voice-level button')].find(b => b.textContent === 'Loudest').click()");
+  assert.equal(await page.eval("JSON.parse(localStorage.getItem('rf2-voice-pick')).boost"), '12');
+  await page.waitFor("document.querySelector('.voice-level button.on').textContent === 'Loudest'", 5000);
   await page.eval("localStorage.removeItem('rf2-voice-pick')");
   // On the bike before setting off: the trip meter reads 50, typed into the ride's Fuel. Ride mode starts from what's left.
   await page.eval("Object.assign(RF.settings, { bikes: [{ id: 'r', name: 'Rebel', gal: 2.9, mpg: 65, tankMiles: 0 }], defaultBike: 'r' }); RF.go('trip')");

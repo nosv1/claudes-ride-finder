@@ -201,9 +201,6 @@
     "complexity": {
       "count": 1
     },
-    "no-implicit-coercion": {
-      "count": 2
-    },
     "no-shadow": {
       "count": 1
     },

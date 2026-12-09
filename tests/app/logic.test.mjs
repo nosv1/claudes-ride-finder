@@ -1,7 +1,7 @@
 // Tests for the app's logic modules. Run from the repo root:  node --test tests/app/logic.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 import { boundsOf, distance, decodePolyline, spotOnLine, headingOnPath, nearestIndex } from '../../js/geo.js';
@@ -917,7 +917,8 @@ test('the app says the same version as version.json (tools/bump_version.mjs sets
 // ---------- Ride mode (nav.js) and road tags (tags.js) ----------
 import { Track, Guide, rejoinTarget, turnsOf, callout, spoken, shown, turnClips, distanceClip, turnName } from '../../js/nav.js';
 import { setTags, setSpeed, speedFixes, tagOf, weightOf, avoidedIds, restoreTags, allTags, thin, tagsForMap } from '../../js/tags.js';
-import { sayable } from '../../js/voice.js';
+import { sayable, boostOf } from '../../js/voice.js';
+import { louder, pcm16 } from '../../js/loud.js';
 
 // An L: ~2.2 km north, then ~2.2 km east, with a stop at the corner (the router ends a leg there and starts the next
 // with "head east", which is really a right turn).
@@ -1195,4 +1196,53 @@ test('an exit says which way it heads and where it goes: the sign’s road, dire
   assert.equal(turnName({ type: 10, names: ['MO 150'] }), 'MO 150', 'a plain turn: the road');
   assert.equal(turnName({ type: 12, names: ['MO 150'], ...fromI470 }), null, 'a U-turn says no road');
   assert.equal(sayable(turnName({ type: 20, names: [], sign: { num: '', branch: 'I 435 North', toward: 'Topeka' } })), 'Interstate 435 North, toward Topeka');
+});
+
+test('the voice, louder: turned up and held under the ceiling, never clipped; a recorded clip gains', () => {
+  // A 16-bit mono WAV of these samples.
+  const wav = (samples, rate = 16000) => {
+    const b = new ArrayBuffer(44 + samples.length * 2), v = new DataView(b), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, samples.length * 2, true);
+    samples.forEach((x, i) => v.setInt16(44 + i * 2, x, true));
+    return b;
+  };
+  const samplesOf = b => { const w = pcm16(b); return Array.from({ length: (w.end - w.data) / 2 }, (_, i) => new DataView(b).getInt16(w.data + i * 2, true)); };
+  const rmsDb = xs => 10 * Math.log10(xs.reduce((t, x) => t + x * x, 0) / xs.length / 32768 ** 2);
+  // Speech-like: a tone whose loudness swells and fades, peaking near full scale.
+  const speech = Array.from({ length: 16000 }, (_, i) => Math.round(30000 * Math.sin(i / 8) * Math.abs(Math.sin(i / 2000)) ** 2) || 0);  // no -0
+  const before = rmsDb(speech);
+  for (const db of [6, 12]) {
+    const out = samplesOf(louder(wav(speech), db));
+    assert.ok(Math.max(...out.map(Math.abs)) <= 0.94 * 32767 + 1, `+${db} dB: held under the ceiling`);
+    assert.ok(rmsDb(out) > before, `+${db} dB: louder on average`);
+  }
+  assert.deepEqual(samplesOf(louder(wav(speech), 0)), speech, '0 dB: as it was');
+  // A streamed WAV that says its data runs on past the end (as a voice service can send).
+  const streamed = wav([1000, -1000, 2000]);
+  new DataView(streamed).setUint32(40, 0xFFFFFFFF, true);
+  assert.deepEqual(samplesOf(louder(streamed, 6)), [1995, -1995, 3991]);
+  assert.equal(louder(new TextEncoder().encode('ID3 an mp3, not a WAV, long enough to look at it'.repeat(2)).buffer, 6), null, 'not a WAV: left as it is');
+  // Real clips (measured 12-09): Apollo's "In half a mile," gains over 6 dB on Loudest, Pandora's "Turn right." (dense
+  // already) about 4, and Loudest is never quieter than Loud.
+  const gain = (file, db) => {
+    const c = readFileSync(new URL(`../../voice/${file}.wav`, import.meta.url)), raw = c.buffer.slice(c.byteOffset, c.byteOffset + c.byteLength);
+    return rmsDb(samplesOf(louder(raw, db))) - rmsDb(samplesOf(raw));
+  };
+  assert.ok(gain('apollo/dhalf', 12) > 6, `Apollo: ${gain('apollo/dhalf', 12).toFixed(1)} dB`);
+  assert.ok(gain('pandora/right', 12) > 3.5, `Pandora: ${gain('pandora/right', 12).toFixed(1)} dB`);
+  assert.ok(gain('helena/right', 12) >= gain('helena/right', 6));
+  // The setting: Loud unless picked otherwise.
+  assert.equal(boostOf({}), 6);
+  assert.equal(boostOf({ boost: '0' }), 0);
+  assert.equal(boostOf({ boost: '12' }), 12);
+});
+
+test('the offline copy has every one of the app’s modules (one left out breaks the app with no signal)', () => {
+  const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
+  const shell = new Set([...sw.matchAll(/'\.\/(js\/[\w-]+\.js)'/g)].map(m => m[1]));
+  // usage-page.js is the usage page's own, not the app's.
+  const modules = readdirSync(new URL('../../js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'usage-page.js').map(f => `js/${f}`);
+  assert.deepEqual(modules.filter(f => !shell.has(f)), []);
 });

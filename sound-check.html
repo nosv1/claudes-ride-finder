@@ -62,6 +62,9 @@
     ['A recorded clip, mixed in', 'audio file · ambient', () => { setType('ambient'); playClip(); }],
     ['A recorded clip, plain', 'audio file · auto', () => { setType('auto'); playClip(); }],
     ['A recorded clip through Web Audio, mixed in', 'web audio · ambient', () => { setType('ambient'); playWebAudio(); }],
+    // 12-09: the voice wasn't louder than the music, and "transient" didn't turn the music down. Does "transient-solo"
+    // pause it for the clip, and does it come back after?
+    ['A recorded clip, music paused for it', 'audio file · transient-solo', () => { setType('transient-solo'); playClip(); clip.onended = () => setType('auto'); }],
   ];
   const show = () => {
     info.textContent = `Audio session control: ${session ? `yes (now “${session.type}”)` : 'no'} · Installed app: `
