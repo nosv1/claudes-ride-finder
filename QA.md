@@ -125,6 +125,8 @@ For each of 1 h, 1½ h, 3 h and 6 h, from Lee's Summit and from somewhere rural:
   including a one-way ride's end.
 - Reloading the page keeps the ride and the settings.
 - The fly-through plays, shows the road sign, speed limit and next turn, and Esc / ✕ ends it.
+- ✱ Over a bridge or a highway interchange the fly-through's view stays level instead of dipping into the gap under
+  it and climbing back out (the blue line and dot may still dip; the camera shouldn't).
 - ✱ The blue rider dot stays in sight the whole way, over hills and crests (the camera looks down more steeply
   for a moment rather than lose it behind one).
 

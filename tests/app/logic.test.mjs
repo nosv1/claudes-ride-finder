@@ -11,7 +11,7 @@ import { rideMix, rideFocus, planFuel, googlePoints, googleLinks, buildOptions, 
 import { normWords, matchesAll, localResults } from '../../js/search.js';
 import { bikeFor, rangeOf, leftIn, upgradeBikes, octaneOf } from '../../js/bikes.js';
 import { timesAlong, weatherPoints, atPassing, rideWeather, sky, lightAt } from '../../js/weather.js';
-import { flight, turn, nextTurn, gradeAt, turnOnto, turnArrow } from '../../js/fly.js';
+import { flight, turn, nextTurn, gradeAt, roadHeight, turnOnto, turnArrow } from '../../js/fly.js';
 import { fetchRoute, routerTrouble, resetRouters, routeRefs } from '../../js/routing.js';
 
 const TILES = new URL('../../tiles/', import.meta.url);
@@ -776,6 +776,19 @@ test('fly-through: the road under the rider runs their way; the next real turn; 
   const profile = { meters: 1000, samples: Array.from({ length: 11 }, (_, i) => ({ m: i * 100, ft: i * 5 * 3.281 })) };
   assert.ok(Math.abs(gradeAt(profile, 500) - 5) < 1e-9);
   assert.equal(gradeAt(null, 500), null);
+});
+
+test('fly-through: the camera follows the road over a bridge, not the ground under it; a real hill stays as it is', () => {
+  // Every 10 m, 300 m either side of the rider (the middle height).
+  const along = fn => Array.from({ length: 61 }, (_, i) => fn((i - 30) * 10));
+  // A level road at 200 m with an 80 m bridge over a creek 15 m down, the rider halfway across.
+  const bridge = along(x => Math.abs(x) < 40 ? 185 : 200);
+  assert.ok(Math.abs(roadHeight(bridge, 10, 0.12) - 195.2) < 1e-9, 'sags 0.12 × 40 m from the near end, not 15 m');
+  // A real road: 10% up then 10% down over a hilltop, and a hollow it dips into; under the grade, so untouched.
+  assert.equal(roadHeight(along(x => 300 - 0.1 * Math.abs(x)), 10, 0.12), 300);
+  assert.equal(roadHeight(along(x => 250 + 0.1 * Math.abs(x)), 10, 0.12), 250);
+  // Terrain not loaded yet reads 0: never the road's height while some of it is loaded.
+  assert.equal(roadHeight(along(x => x < 0 ? 0 : 220), 10, 0.12), 220);
 });
 
 test('a short closed loop (a roundabout, a circle drive) is not a curvy road; a long loop road still is', () => {

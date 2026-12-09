@@ -16,7 +16,7 @@ export const API_URL = (() => { try { return localStorage.getItem('rf2-api'); } 
 export const GOOGLE_CLIENT_ID = '103650653312-3hk8lc1uut14bd6n69tghgcgs740a3ip.apps.googleusercontent.com';
 
 // The version this copy of the app is; version.json on the site is the latest. tools/bump_version.mjs sets both.
-export const APP_VERSION = '2026.12.05.2';
+export const APP_VERSION = '2026.12.09.1';
 
 // Curve classes, indexed by a road's `cls`: 0 sweeper, 1–4 tight-curve bins.
 // `about` is the plain-words rule shown in the map key.
@@ -155,10 +155,16 @@ export const TERRAIN = { exaggeration: 2, maxPitch: 85, pitch: 65 };
 // towns, where bridges and road cuts turn into canyons), easing between them over ~liftS.
 // When a hill hides the rider, the camera looks down more steeply, up to maxDip degrees, and
 // eases back at dipBack degrees a second once it's clear.
+// While playing, the camera follows the road's height, not the ground's: the terrain has no
+// bridges, so it dips under every bridge and flyover. The terrain is read every roadStepM for
+// roadM either side of the rider; a road climbs or falls no more than roadGrade, so a dip steeper
+// than that is a bridge and is filled in. The camera eases to that height over roadEaseM of
+// riding (roadS of time while slow).
 export const FLY = {
   speeds: [5, 10, 20, 40], speed: 10, zoom: 16.2, pitch: 78, pitchTall: 72,
   exaggeration: 2.2, flatExaggeration: 1.2, liftS: 1.5,
   aheadM: 250, turnS: 0.6, crestM: 400, maxDip: 35, dipBack: 6,
+  roadGrade: 0.12, roadM: 300, roadStepM: 10, roadEaseM: 40, roadS: 1,
 };
 
 // Ride mode (js/nav.js): within onM of the ride's line (plus up to slackM of GPS error) is on it; offFixes fixes in a

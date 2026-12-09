@@ -566,6 +566,7 @@ test('fly-through: rides the route low in 3D, plays and pauses, seeks, and puts 
   assert.equal(await page.eval("getComputedStyle(document.getElementById('sheet')).display"), 'none', 'the panel steps aside');
   await page.waitFor('RF.fly.s > 3', 10000);
   assert.ok(await page.eval('RF.mapView.map.getPitch()') > 65, 'camera sits low');
+  assert.equal(await page.eval('RF.mapView.map.getCenterClampedToGround()'), false, 'playing: the camera rides the road, not the ground under bridges');
   assert.ok(await page.eval("RF.mapView.map.getTerrain() && RF.mapView.map.getLayoutProperty('sat', 'visibility') === 'visible'"));
   assert.match(await page.eval("document.querySelector('.fly-readout').innerText"), /Mile [\d.]+ · \d+ min in/);
   assert.ok(await page.eval("document.querySelector('.fly-road').innerText.trim().length > 0"), 'a road sign');
@@ -582,6 +583,7 @@ test('fly-through: rides the route low in 3D, plays and pauses, seeks, and puts 
   const held = await page.eval('RF.fly.s');
   await sleep(400);
   assert.equal(await page.eval('RF.fly.s'), held);
+  assert.equal(await page.eval('RF.mapView.map.getCenterClampedToGround()'), true, 'paused: the map keeps the camera on the ground');
   await page.eval('RF.fly.seek(2000)');
   assert.match(await page.eval("document.querySelector('.fly-readout').innerText"), /Mile 26\.\d/);
   // Esc closes it: the panel, flat map and basemap come back.

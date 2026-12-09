@@ -5,6 +5,7 @@ import { cumulative, bearing, miles, fmtDuration, boundsOf, nearestIndex } from 
 import { timesAlong, sky } from './weather.js';
 import { routeRefs } from './routing.js';
 import { icon, h, elevationChart } from './ui.js';
+import { check } from './check.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -62,6 +63,20 @@ export function gradeAt(profile, m, halfM = 150) {
   const j = Math.round(m / step), k = Math.max(1, Math.round(halfM / step));
   const a = s[clamp(j - k, 0, n)], b = s[clamp(j + k, 0, n)];
   return b.m > a.m ? (b.ft - a.ft) / 3.281 / (b.m - a.m) * 100 : 0;
+}
+
+// The road's height at the middle of `heights` (the terrain's, read every stepM along the road, as many either side
+// of the spot): the highest of them, each lowered by `grade` per metre away. Where the terrain climbs and falls no
+// faster than grade (a road), that's the terrain under the spot. Where it dips more steeply (the ground under a bridge
+// or a flyover, which the terrain data has instead of the deck) the dip is filled in, sagging at most grade over half
+// the span. A height of 0 (terrain not loaded there yet) never wins over a real one.
+/** @param {number[]} heights @param {number} stepM @param {number} grade @returns {number} */
+export function roadHeight(heights, stepM, grade) {
+  if (!check(heights.length % 2 === 1 && stepM > 0 && grade >= 0, 'roadHeight: an odd number of heights, a step, a grade')) return 0;
+  const mid = (heights.length - 1) / 2;
+  let best = -Infinity;
+  heights.forEach((z, i) => { best = Math.max(best, z - grade * stepM * Math.abs(i - mid)); });
+  return best;
 }
 
 // The road a turn goes onto: its route numbers and name ("MO 350 / Blue Parkway"), else the
@@ -135,7 +150,11 @@ export class Fly {
     this.zoom = FLY.zoom;  // as asked for (a zoom by hand is kept); the camera may back off from hills
     this.playing = false;
     this.raf = null;
-    this.saved = { pitch: this.map.getPitch(), bearing: this.map.getBearing(), maxPitch: this.map.getMaxPitch(), terrain: this.map.getTerrain() };
+    /** @type {number | null} */
+    this.level = null;  // while playing: the height the camera looks at (roadLevel), in the map's exaggerated metres
+    this.levelM = 0;  // and where along the ride it was worked out
+    this.saved = { pitch: this.map.getPitch(), bearing: this.map.getBearing(), maxPitch: this.map.getMaxPitch(), terrain: this.map.getTerrain(),
+      clamped: this.map.getCenterClampedToGround() };
     this.key = e => {
       if (e.key === 'Escape') this.close();
       else if (e.key === ' ' && !e.target.closest('input, button')) { e.preventDefault(); this.toggle(); }
@@ -213,6 +232,8 @@ export class Fly {
   play() {
     if (this.s >= this.f.seconds - 0.5) this.s = 0;
     this.playing = true;
+    // The camera's height comes from roadLevel while playing; paused (and panning by hand), the map's own.
+    this.map.setCenterClampedToGround(false);
     this.map.dragPan.disable();
     this.playBtn.innerHTML = icon.pause;
     this.last = performance.now();
@@ -223,6 +244,8 @@ export class Fly {
   pause() {
     this.playing = false;
     cancelAnimationFrame(this.raf);
+    this.level = null;
+    this.map.setCenterClampedToGround(this.saved.clamped);
     this.map.dragPan.enable();
     this.playBtn.innerHTML = icon.play;
   }
@@ -249,13 +272,6 @@ export class Fly {
   draw(dt) {
     const m = this.f.metersAt(this.s), p = this.f.pointAt(m), want = this.f.lookFrom(m, FLY.aheadM);
     this.heading = this.heading == null || !dt ? want : turn(this.heading, want, 1 - Math.exp(-dt / FLY.turnS));
-    this.map.jumpTo({ center: [p[1], p[0]], bearing: this.heading, pitch: this.pitch - this.dip });
-    this.keepTilt(dt, p);
-    this.mapView.setRider(p);
-    this.miniDot.setAttribute('cx', this.miniX(p[1]).toFixed(1));
-    this.miniDot.setAttribute('cy', this.miniY(p[0]).toFixed(1));
-    this.now.style.left = `${m / this.f.total * 100}%`;
-    if (this.slider) this.slider.value = Math.round(this.s / this.f.seconds * 1000);
     // What's under the rider, and the text, a few times a second is plenty.
     const due = !dt || performance.now() - this.shown >= 250;
     if (due) {
@@ -263,6 +279,15 @@ export class Fly {
       this.liftTo = this.here && this.here.curvy ? FLY.exaggeration : FLY.flatExaggeration;
     }
     this.terrainLift(dt);
+    const view = { center: [p[1], p[0]], bearing: this.heading, pitch: this.pitch - this.dip };
+    const level = this.playing ? this.roadLevel(m, dt) : null;
+    this.map.jumpTo(level == null ? view : { ...view, elevation: level });
+    this.keepTilt(dt, p);
+    this.mapView.setRider(p);
+    this.miniDot.setAttribute('cx', this.miniX(p[1]).toFixed(1));
+    this.miniDot.setAttribute('cy', this.miniY(p[0]).toFixed(1));
+    this.now.style.left = `${m / this.f.total * 100}%`;
+    if (this.slider) this.slider.value = Math.round(this.s / this.f.seconds * 1000);
     if (!due) return;
     this.shown = performance.now();
     const at = this.f.index(m), man = (this.route.maneuvers || []).find(x => at >= x.at && at < x.end);
@@ -307,14 +332,33 @@ export class Fly {
     }
   }
 
+  // The height the camera looks at while playing, at meters m: the road's (roadHeight, from the
+  // terrain around m), eased over roadEaseM of riding and roadS of time, so the terrain loading in
+  // sharper or the road changing slope doesn't jolt it. Null until there's terrain here.
+  /** @param {number} m @param {number} [dt] @returns {number | null} */
+  roadLevel(m, dt) {
+    const k = Math.round(FLY.roadM / FLY.roadStepM), heights = [];
+    for (let i = -k; i <= k; i++) {
+      const q = this.f.pointAt(m + i * FLY.roadStepM);
+      heights.push(this.map.queryTerrainElevation([q[1], q[0]]) || 0);
+    }
+    const want = roadHeight(heights, FLY.roadStepM, FLY.roadGrade * this.lift);  // the heights are exaggerated too
+    const moved = Math.abs(m - this.levelM);
+    this.levelM = m;
+    if (!want) return this.level;
+    const from = this.level ?? this.map.transform.elevation;
+    this.level = dt ? from + (want - from) * (1 - Math.exp(-moved / FLY.roadEaseM - dt / FLY.roadS)) : want;
+    return this.level;
+  }
+
   // Whether the ground rises above the line from the camera down to the rider at p ([lat, lon]):
-  // samples the terrain along it, up to just short of the road. The camera's height is taken from
-  // the ground at the rider, as the map only updates its own on the next frame.
+  // samples the terrain along it, up to just short of the road. Paused, the map sets the camera's
+  // height from the ground only on the next frame, so it's taken from the ground at the rider.
   hidden(p) {
     const map = this.map, tr = map.transform;
     if (!p || !map.terrain) return false;
-    const ground = map.queryTerrainElevation([p[1], p[0]]) || 0;
-    const c = tr.getCameraLngLat(), up = tr.getCameraAltitude() - tr.elevation + ground;
+    const ground = map.queryTerrainElevation([p[1], p[0]]) || 0, base = map.getCenterClampedToGround() ? ground : tr.elevation;
+    const c = tr.getCameraLngLat(), up = tr.getCameraAltitude() - tr.elevation + base;
     for (let k = 1; k <= 40; k++) {
       const t = k / 40 * 0.96, at = [c.lng + (p[1] - c.lng) * t, c.lat + (p[0] - c.lat) * t];
       if ((map.queryTerrainElevation(at) || 0) > up + (ground - up) * t + 1.5) return true;
