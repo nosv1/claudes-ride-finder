@@ -396,8 +396,11 @@ colored road), Add a stop here, Street View here.
     per metre away, and the highest taken (`roadHeight`). A real road under 12% comes out as it is; a dip with steeper
     sides is filled in, sagging at most 12% over half its span (an 80 m bridge: under 5 m, not the 15 m to the
     creek). Unloaded terrain reads 0 and never wins. The camera eases to it over ~40 m of riding (1 s of time when
-    slow). Paused, the map clamps to the ground again, so panning by hand works as usual. The route line and the
-    rider dot still lie on the ground (MapLibre drapes them), so they dip under a bridge while the view stays level.
+    slow). Paused, the map clamps to the ground again, so panning by hand works as usual. The route line still lies
+    on the ground (MapLibre drapes it), so it dips under a bridge while the view stays level.
+  - The rider, while playing, is a dot drawn over the map at its center point (`transform.centerPoint`, padding
+    included): the camera looks at the rider's spot at the road's height, so that's where the rider is. The map's
+    rider dot lies on the ground and sank into the gap under every bridge. Paused, it's the map's dot again.
   - The tilt is asked for every frame. MapLibre lowers it when the camera would be inside a hill, which also
     happens at the start before the terrain there has loaded, and then it would stay low. A tilt by hand is kept.
   - Zoomed in among hills (Swope Park), MapLibre flattened the view all the way to looking straight down.

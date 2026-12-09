@@ -227,6 +227,8 @@ export class Fly {
       h('div.fly-controls', {}, this.playBtn, this.speedBtn, this.paceEl,
         h('span.muted.small.grow', {}, `${miles(this.f.total)} mi · ${fmtDuration(this.f.seconds)}`)));
     document.body.append(this.hud, this.bar);
+    this.riderEl = h('div.fly-rider', { hidden: true });
+    this.map.getContainer().append(this.riderEl);
   }
 
   play() {
@@ -246,6 +248,7 @@ export class Fly {
     cancelAnimationFrame(this.raf);
     this.level = null;
     this.map.setCenterClampedToGround(this.saved.clamped);
+    this.showRider(this.f.pointAt(this.f.metersAt(this.s)));
     this.map.dragPan.enable();
     this.playBtn.innerHTML = icon.play;
   }
@@ -283,7 +286,7 @@ export class Fly {
     const level = this.playing ? this.roadLevel(m, dt) : null;
     this.map.jumpTo(level == null ? view : { ...view, elevation: level });
     this.keepTilt(dt, p);
-    this.mapView.setRider(p);
+    this.showRider(p);
     this.miniDot.setAttribute('cx', this.miniX(p[1]).toFixed(1));
     this.miniDot.setAttribute('cy', this.miniY(p[0]).toFixed(1));
     this.now.style.left = `${m / this.f.total * 100}%`;
@@ -366,6 +369,19 @@ export class Fly {
     return false;
   }
 
+  // The rider at p ([lat, lon]). Playing, the camera looks at the rider's spot at the road's height, so that's the
+  // map's center point, and the rider is drawn there over the map: as a dot on the map it lies on the ground, which
+  // sank into the gap under every bridge. Paused, the camera is on the ground again and the map can be panned, so
+  // the dot goes back on the map.
+  /** @param {number[]} p */
+  showRider(p) {
+    this.riderEl.hidden = !this.playing;
+    this.mapView.setRider(this.playing ? null : p);
+    if (!this.playing) return;
+    const c = this.map.transform.centerPoint;
+    this.riderEl.style.transform = `translate(${c.x}px, ${c.y}px)`;
+  }
+
   // The road sign (route number and name) and its speed limit: from our road data under the
   // rider, else the router's street names (and no limit).
   showRoad(here, man) {
@@ -434,6 +450,7 @@ export class Fly {
     if (this.up) removeEventListener('pointerup', this.up);
     this.bar.remove();
     this.hud.remove();
+    this.riderEl.remove();
     this.mapView.setTurnTag(null);
     document.body.classList.remove('flying');
     this.mapView.setRider(null);

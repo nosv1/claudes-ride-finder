@@ -567,6 +567,10 @@ test('fly-through: rides the route low in 3D, plays and pauses, seeks, and puts 
   await page.waitFor('RF.fly.s > 3', 10000);
   assert.ok(await page.eval('RF.mapView.map.getPitch()') > 65, 'camera sits low');
   assert.equal(await page.eval('RF.mapView.map.getCenterClampedToGround()'), false, 'playing: the camera rides the road, not the ground under bridges');
+  // The rider, playing: drawn at the map's center point (where the camera looks, at the road's height), not as a dot on
+  // the ground under a bridge.
+  assert.ok(await page.eval(`(() => { const el = document.querySelector('.fly-rider'), c = RF.mapView.map.transform.centerPoint,
+    r = el.getBoundingClientRect(); return !el.hidden && Math.abs(r.left + r.width / 2 - c.x) < 1 && Math.abs(r.top + r.height / 2 - c.y) < 1; })()`), 'the rider at the center point');
   assert.ok(await page.eval("RF.mapView.map.getTerrain() && RF.mapView.map.getLayoutProperty('sat', 'visibility') === 'visible'"));
   assert.match(await page.eval("document.querySelector('.fly-readout').innerText"), /Mile [\d.]+ · \d+ min in/);
   assert.ok(await page.eval("document.querySelector('.fly-road').innerText.trim().length > 0"), 'a road sign');
@@ -584,12 +588,13 @@ test('fly-through: rides the route low in 3D, plays and pauses, seeks, and puts 
   await sleep(400);
   assert.equal(await page.eval('RF.fly.s'), held);
   assert.equal(await page.eval('RF.mapView.map.getCenterClampedToGround()'), true, 'paused: the map keeps the camera on the ground');
+  assert.ok(await page.eval("document.querySelector('.fly-rider').hidden"), 'paused: the rider is a dot on the map again');
   await page.eval('RF.fly.seek(2000)');
   assert.match(await page.eval("document.querySelector('.fly-readout').innerText"), /Mile 26\.\d/);
   // Esc closes it: the panel, flat map and basemap come back.
   await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   await sleep(300);
-  assert.ok(await page.eval("!RF.fly && !document.body.classList.contains('flying') && !document.querySelector('.fly-bar')"));
+  assert.ok(await page.eval("!RF.fly && !document.body.classList.contains('flying') && !document.querySelector('.fly-bar, .fly-rider')"));
   assert.equal(await page.eval('RF.mapView.map.getTerrain()'), null);
   assert.equal(await page.eval("RF.mapView.map.getLayoutProperty('sat', 'visibility')"), 'none');
 });

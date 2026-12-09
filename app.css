@@ -369,6 +369,9 @@ body.flying #map, body.tilted #map { background: #9db4c8; }
 .fly-crest {
   white-space: nowrap; background: var(--warn); color: #111; font-weight: 700; padding: 6px 14px; border-radius: 999px; box-shadow: var(--shadow);
 }
+/* The rider while playing: the map's center point, drawn like the map's rider dot (radius 9, white edge 3). */
+.fly-rider { position: absolute; left: 0; top: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px; box-sizing: border-box;
+  border-radius: 50%; background: #1c7ed6; border: 3px solid #fff; pointer-events: none; }
 .fly-hud {
   position: fixed; z-index: 30; top: calc(var(--top) + 12px); left: 12px; right: 12px;
   display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none;
