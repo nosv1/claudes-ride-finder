@@ -475,9 +475,13 @@ body.riding .stop-marker { display: none; }
 .ride-road { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 16px; }
 .ride-left { font-size: 14px; color: var(--muted); }
 .ride-left b { font-size: 17px; color: var(--text); }
-.ride-gas { display: block; width: 100%; text-align: left; margin-top: 6px; padding: 4px 0 0; border: 0; border-top: 1px solid var(--border);
-  background: none; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ride-gas.warn { color: var(--warn); font-weight: 700; white-space: normal; }
+/* The gas line: a full-width button, as tall as the ones below it, so a gloved finger finds it (12-09, the rider: "a
+   little bit of precision was needed"). The › says it opens something. */
+.ride-gas { display: block; position: relative; width: 100%; min-height: 52px; margin-top: 8px; padding: 14px 34px 14px 14px;
+  text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--raise); color: var(--text);
+  font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ride-gas::after { content: '›'; position: absolute; right: 14px; top: 50%; transform: translateY(-52%); font-size: 26px; color: var(--muted); }
+.ride-gas.warn { color: var(--warn); border-color: var(--warn); font-weight: 700; white-space: normal; }
 .ride-tag.wide { width: 100%; margin-bottom: 10px; }
 /* Gas ahead: big enough to hit with a glove, the station's name and how far, then the tank. */
 .ride-gas-list { margin-bottom: 8px; }

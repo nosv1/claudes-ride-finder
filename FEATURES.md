@@ -826,7 +826,8 @@ colored road), Add a stop here, Street View here.
   or so of the road around you. **End** takes two taps (a bump on the mount doesn't end it). At the end: miles ridden
   and time.
 - **Gas, and how to get there** (12-09, the rider: "if I need gas, I need to know how to get there"). The gas line in
-  the bar opens a sheet: **Gas ahead**, the next three stations on the ride (within 1.2 km of it), "⛽ Casey's ·
+  the bar (a full-width button, 52 px tall like the ones under it, with a ›: as a thin line of text it took "a little
+  bit of precision" with gloves) opens a sheet: **Gas ahead**, the next three stations on the ride (within 1.2 km of it), "⛽ Casey's ·
   Warrensburg · 3.2 mi ahead". A tap is a **side trip** (`Guide.goTo` in nav.js): the router's way from where you are
   to the station, followed (purple line, turns in the banner and called out, "· to Casey's") until you're within 60 m
   of it, whether or not you're on the ride on the way; **Cancel gas stop** under the banner calls it off. There, it

@@ -703,6 +703,7 @@ test('Ride mode: follows you along the ride, says the turn, notices you left it,
   // The tank: counted down from what was left at the start (139, less what's been ridden); with a station just ahead
   // the last one in reach, it says to stop there.
   assert.match(await page.eval("document.querySelector('.ride-gas').innerText"), /⛽ ~13[5-9] mi in tank/);
+  assert.ok(await page.eval("document.querySelector('.ride-gas').getBoundingClientRect().height") >= 48, 'big enough for a gloved finger');
   await page.eval(`(() => { const r = RF.ride, m = r.guide.main.m; r.range = 0.5; r.tankAt = r.ridden; r.gas = [{ m: m + 500, name: 'Casey’s' }, { m: m + 30000, name: 'Far' }]; r.update(); })()`);
   assert.match(await page.eval("document.querySelector('.ride-gas').innerText"), /Get gas at Casey’s in 0\.3\d mi: the one after is 18\.\d mi, past your range/);
   assert.ok(await page.eval("document.querySelector('.ride-gas').classList.contains('warn') && __said.includes('Get gas at the next station.')"));
