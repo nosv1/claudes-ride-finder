@@ -876,7 +876,10 @@ colored road), Add a stop here, Street View here.
   Android: the `beforeinstallprompt` prompt is kept and shown on the tap). On iPhone it says how instead (Share →
   Add to Home Screen). Hidden once opened as the installed app.
 - The service worker serves app files network-first, asking the site each time (`cache: 'no-cache'`: GitHub Pages
-  lets browsers reuse files for 10 minutes), so updates show at once and the cache covers offline use.
+  lets browsers reuse files for 10 minutes), so updates show at once and the cache covers offline use. The app's own
+  code (the page, `js/*.js`, `app.css`, `version.json`, the manifest) is asked for under a one-time address
+  (`?fresh=<now>`, not kept): GitHub Pages' CDN keeps each file 10 minutes and ignores `no-cache`, so just after a
+  push it could serve the new version.json with the old scripts, and Update reloaded into the old version (12-09).
 - **Versions**: `APP_VERSION` in `js/config.js` is the version running, shown at the bottom of the home list and on the
   About page ("Version 2026.11.04.1": the date, then a count for the day). `version.json` on the site is the latest.
   The app checks it when it opens and whenever it comes back to the front (an app added to the home screen

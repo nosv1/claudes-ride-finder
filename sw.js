@@ -35,12 +35,20 @@ self.addEventListener('fetch', e => {
   // Everything else (routing, search) goes straight to the network.
 });
 
+// The app's own code: the page, its scripts and style, version.json and the manifest. GitHub Pages' CDN keeps each file
+// for 10 minutes and ignores "no-cache", so just after an update it could hand out the new version.json with the old
+// scripts, and Update reloaded into the same old version (12-09). These are asked for under an address the CDN has never
+// seen (?fresh=<now>), so they come from the site itself. Tiles and voice clips can wait out the 10 minutes.
+const CODE = /\/(index\.html|app\.css|version\.json|manifest\.webmanifest|js\/[\w-]+\.js)?$/;
+
 async function networkFirst(req, name) {
-  const cache = await caches.open(name);
+  const cache = await caches.open(name), url = new URL(req.url), code = CODE.test(url.pathname);
+  if (code) url.searchParams.set('fresh', String(Date.now()));
   try {
-    // Asks the site each time (a quick "not modified" when nothing changed): GitHub Pages lets browsers reuse
-    // files for 10 minutes, which held updates back.
-    const res = await fetch(req, { cache: 'no-cache' });
+    // Everything else asks the site each time (a quick "not modified" when nothing changed): GitHub Pages lets
+    // browsers reuse files for 10 minutes, which held updates back. A fresh address is never asked for again, so it
+    // isn't kept.
+    const res = await fetch(code ? url.href : req, { cache: code ? 'no-store' : 'no-cache' });
     if (res.status === 200) cache.put(req, res.clone());  // not a 206 (part of an audio file)
     return res;
   } catch (e) {

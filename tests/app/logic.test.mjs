@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 import { boundsOf, distance, decodePolyline, spotOnLine, headingOnPath, nearestIndex } from '../../js/geo.js';
 import { decodeRow, visible, clusterRoads, stretchOf, bestInView, rollersInView, hillLevel, roadNear, roadAlong, setMyMph, limitOf } from '../../js/roads.js';
@@ -1147,4 +1148,31 @@ test('your bikes: range and what’s left, the ride’s bike or your default, an
     [1, 'Suzuki GSX-R750', 4.5, 38, 84, true, false, false, 3]);
   const kept = { bikes: [rebel], defaultBike: 'r' };
   assert.deepEqual(upgradeBikes(kept), { bikes: [rebel], defaultBike: 'r' }, 'already a list: left alone');
+});
+
+test('the service worker asks for the app’s code under a fresh address (past the CDN’s 10-minute copy), not tiles', async () => {
+  // sw.js in a stand-in worker: the fetch handler it adds, with the network and cache stubbed.
+  const handlers = {}, asked = [];
+  const worker = { addEventListener: (type, fn) => { handlers[type] = fn; } };
+  runInNewContext(readFileSync(new URL('../../sw.js', import.meta.url), 'utf8'), {
+    self: worker, location: { origin: 'https://example.test' }, URL, Response, String,
+    caches: { open: async () => ({ put: async () => {}, match: async () => null }) },
+    fetch: async (what, opts) => { asked.push({ url: typeof what === 'string' ? what : what.url, cache: opts.cache }); return new Response('ok'); },
+  });
+  const ask = async path => {
+    let answer = null;
+    handlers.fetch({ request: new Request(`https://example.test/rf/${path}`), respondWith: p => { answer = p; } });
+    await answer;
+    return asked[asked.length - 1];
+  };
+  for (const path of ['', 'index.html', 'js/main.js', 'js/config.js', 'app.css', 'version.json']) {
+    const a = await ask(path);
+    assert.match(a.url, new RegExp(`^https://example.test/rf/${path.replace('.', '\\.')}\\?fresh=\\d+$`), path || 'the page');
+    assert.equal(a.cache, 'no-store', 'a one-time address isn’t kept');
+  }
+  for (const path of ['tiles/index.js', 'tiles/r/12_1_2.js', 'voice/turn-left.mp3']) {
+    const a = await ask(path);
+    assert.equal(a.url, `https://example.test/rf/${path}`, `${path}: the CDN's copy is fine`);
+    assert.equal(a.cache, 'no-cache');
+  }
 });
